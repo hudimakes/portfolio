@@ -1,0 +1,393 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { gsap } from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { projects } from "@/data/projects";
+import { useOrbReveal } from "@/lib/useOrbReveal";
+import { useOrbStore } from "@/lib/useOrbStore";
+import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
+
+type TagItem = {
+  id: string;
+  title: string;
+  depth: number;
+  nodeX: number;
+  nodeY: number;
+  tagX: number;
+  tagY: number;
+};
+
+const layoutSettings = {
+  tagWidthDesktop: 224,
+  tagWidthMobile: 190,
+  tagHeightDesktop: 48,
+  tagHeightMobile: 48,
+  lineLengthDesktop: 128,
+  lineLengthMobile: 104,
+  orbitPaddingDesktop: 72,
+  orbitPaddingMobile: 56,
+  safeMargin: 16,
+  lineInset: 2,
+  tagRevealDelayDesktopVh: 0,
+  tagRevealDelayMobileVh: 0.05,
+  tagRevealFadeDesktopVh: 0.8,
+  tagRevealFadeMobileVh: 0.9,
+};
+
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function smoothstep(t: number) {
+  return t * t * (3 - 2 * t);
+}
+
+function getEstimatedOrbRadius({
+  height,
+  isMobile,
+  sphereRadius = 1.08,
+  fovDegrees = 45,
+}: {
+  height: number;
+  isMobile: boolean;
+  sphereRadius?: number;
+  fovDegrees?: number;
+}) {
+  const cameraZ = isMobile ? 11.2 : 7.6;
+  const halfFov = (fovDegrees * Math.PI) / 360;
+  const tanHalfFov = Math.tan(halfFov) || 1;
+  return (sphereRadius / cameraZ / tanHalfFov) * (height / 2);
+}
+
+export default function OrbTags() {
+  const selectedProjectId = useOrbStore((state) => state.selectedProjectId);
+  const hoveredProjectId = useOrbStore((state) => state.hoveredProjectId);
+  const focusStrength = useOrbStore((state) => state.focusStrength);
+  const nodeProjections = useOrbStore((state) => state.nodeProjections);
+  const canvasSize = useOrbStore((state) => state.canvasSize);
+  const hoverProject = useOrbStore((state) => state.hoverProject);
+  const selectProject = useOrbStore((state) => state.selectProject);
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const [tagRevealProgress, setTagRevealProgress] = useState(0);
+
+  useOrbReveal({ revealEndSectionId: projects[0]?.id });
+
+  const width = canvasSize?.width ?? 0;
+  const height = canvasSize?.height ?? 0;
+  const isMobile = width > 0 ? width < 768 : false;
+  const tagWidth = isMobile
+    ? layoutSettings.tagWidthMobile
+    : layoutSettings.tagWidthDesktop;
+  const tagHeight = isMobile
+    ? layoutSettings.tagHeightMobile
+    : layoutSettings.tagHeightDesktop;
+  const lineLength = isMobile
+    ? layoutSettings.lineLengthMobile
+    : layoutSettings.lineLengthDesktop;
+  const orbitPadding = isMobile
+    ? layoutSettings.orbitPaddingMobile
+    : layoutSettings.orbitPaddingDesktop;
+  const safeMargin = layoutSettings.safeMargin;
+
+  const items = useMemo<TagItem[]>(() => {
+    if (!width || !height) {
+      return [];
+    }
+
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const orbRadius = getEstimatedOrbRadius({ height, isMobile });
+    const minOrbitRadius = orbRadius + orbitPadding;
+    const halfTagWidth = tagWidth / 2;
+    const halfTagHeight = tagHeight / 2;
+    const minX = safeMargin + halfTagWidth;
+    const maxX = Math.max(minX, width - safeMargin - halfTagWidth);
+    const minY = safeMargin + halfTagHeight;
+    const maxY = Math.max(minY, height - safeMargin - halfTagHeight);
+
+    return projects.flatMap((project) => {
+      const projection = nodeProjections[project.id];
+      if (!projection) {
+        return [];
+      }
+
+      const vx = projection.x - centerX;
+      const vy = projection.y - centerY;
+      const length = Math.hypot(vx, vy) || 1;
+      const ux = vx / length;
+      const uy = vy / length;
+
+      const depth = projection.depth;
+      const extra = (1 - depth) * (isMobile ? 14 : 20);
+      const nodeRadius = length;
+      let tetherLength = lineLength + extra;
+      if (nodeRadius + tetherLength < minOrbitRadius) {
+        tetherLength = minOrbitRadius - nodeRadius;
+      }
+
+      const desiredTagX = projection.x + ux * tetherLength;
+      const desiredTagY = projection.y + uy * tetherLength;
+      const tagX = clamp(desiredTagX, minX, maxX);
+      const tagY = clamp(desiredTagY, minY, maxY);
+
+      return {
+        id: project.id,
+        title: project.title,
+        depth,
+        nodeX: projection.x,
+        nodeY: projection.y,
+        tagX,
+        tagY,
+      };
+    });
+  }, [
+    height,
+    isMobile,
+    lineLength,
+    nodeProjections,
+    orbitPadding,
+    safeMargin,
+    tagHeight,
+    tagWidth,
+    width,
+  ]);
+
+  const normalizedFocus = clamp(focusStrength, 0, 1);
+  const resolvedTagRevealProgress = prefersReducedMotion ? 1 : tagRevealProgress;
+  const tagRevealExponent = isMobile ? 2.35 : 2.15;
+  const tagReveal = Math.pow(
+    smoothstep(clamp(resolvedTagRevealProgress, 0, 1)),
+    tagRevealExponent
+  );
+  const wrapperOpacity = tagReveal * (1 - normalizedFocus);
+  const isClickable = normalizedFocus < 0.05 && tagReveal > 0.55;
+  const buttonPointerClass = isClickable ? "pointer-events-auto" : "pointer-events-none";
+
+  useEffect(() => {
+    gsap.registerPlugin(ScrollTrigger);
+
+    if (prefersReducedMotion) {
+      return;
+    }
+
+    const triggerElement = document.querySelector("#orb-scroll") ?? document.body;
+
+    const getHeroEndDistance = () => {
+      const firstId = projects[0]?.id;
+      if (firstId) {
+        const endSection = document.querySelector(`[data-orb-section="${firstId}"]`);
+        if (endSection instanceof HTMLElement) {
+          return endSection.offsetTop;
+        }
+      }
+
+      return Math.round(window.innerHeight * 0.8);
+    };
+
+    const getDelayPx = () => {
+      const isMobileViewport = window.innerWidth < 768;
+      const ratio = isMobileViewport
+        ? layoutSettings.tagRevealDelayMobileVh
+        : layoutSettings.tagRevealDelayDesktopVh;
+      return Math.round(window.innerHeight * ratio);
+    };
+
+    const getFadePx = () => {
+      const isMobileViewport = window.innerWidth < 768;
+      const ratio = isMobileViewport
+        ? layoutSettings.tagRevealFadeMobileVh
+        : layoutSettings.tagRevealFadeDesktopVh;
+      return Math.round(window.innerHeight * ratio);
+    };
+
+    const scrollTrigger = ScrollTrigger.create({
+      trigger: triggerElement,
+      start: "top top",
+      end: "bottom bottom",
+      onUpdate: (self) => {
+        const heroEnd = getHeroEndDistance();
+        const startScroll = self.start + heroEnd + getDelayPx();
+        const endScroll = startScroll + getFadePx();
+        const progress = clamp(
+          (self.scroll() - startScroll) / Math.max(1, endScroll - startScroll),
+          0,
+          1
+        );
+
+        setTagRevealProgress((previous) =>
+          Math.abs(previous - progress) < 0.001 ? previous : progress
+        );
+      },
+    });
+
+    scrollTrigger.update();
+
+    return () => {
+      scrollTrigger.kill();
+    };
+  }, [prefersReducedMotion]);
+
+  const lines = useMemo(() => {
+    return items.map((item) => {
+      const isActive = selectedProjectId === item.id || hoveredProjectId === item.id;
+      const alpha = 0.35 + item.depth * 0.55;
+      const strokeWidth = isActive ? 1.7 : 1.2;
+
+      const dx = item.nodeX - item.tagX;
+      const dy = item.nodeY - item.tagY;
+      const distance = Math.hypot(dx, dy) || 1;
+      const dirX = dx / distance;
+      const dirY = dy / distance;
+      const depthScale = 0.78 + item.depth * 0.22;
+      const rx = (tagWidth * depthScale) / 2;
+      const ry = (tagHeight * depthScale) / 2;
+      const ellipseDenominator =
+        Math.sqrt((dirX * dirX) / (rx * rx) + (dirY * dirY) / (ry * ry)) || 1;
+      const edgeDistance = Math.max(0, 1 / ellipseDenominator - layoutSettings.lineInset);
+      const tagEdgeX = item.tagX + dirX * edgeDistance;
+      const tagEdgeY = item.tagY + dirY * edgeDistance;
+
+      const gradientId = `orb-tag-line-${item.id}`;
+      const stopBright = isActive ? alpha : alpha * 0.85;
+      const stopDim = alpha * 0.12;
+
+      return {
+        id: item.id,
+        gradientId,
+        x1: tagEdgeX,
+        y1: tagEdgeY,
+        x2: item.nodeX,
+        y2: item.nodeY,
+        strokeWidth,
+        stopBright,
+        stopDim,
+      };
+    });
+  }, [hoveredProjectId, items, selectedProjectId, tagHeight, tagWidth]);
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-30" style={{ opacity: wrapperOpacity }}>
+      <svg
+        className="pointer-events-none absolute inset-0"
+        viewBox={width && height ? `0 0 ${width} ${height}` : undefined}
+        preserveAspectRatio="none"
+      >
+        <defs>
+          {lines.map((line) => (
+            <linearGradient
+              key={line.id}
+              id={line.gradientId}
+              gradientUnits="userSpaceOnUse"
+              x1={line.x1}
+              y1={line.y1}
+              x2={line.x2}
+              y2={line.y2}
+            >
+              <stop
+                offset="0%"
+                stopColor="rgb(127,232,255)"
+                stopOpacity={line.stopBright}
+              />
+              <stop
+                offset="60%"
+                stopColor="rgb(127,232,255)"
+                stopOpacity={line.stopDim}
+              />
+              <stop offset="100%" stopColor="rgb(127,232,255)" stopOpacity={0} />
+            </linearGradient>
+          ))}
+        </defs>
+
+        {lines.map((line) => (
+          <g key={line.id}>
+            <path
+              d={`M ${line.x1} ${line.y1} L ${line.x2} ${line.y2}`}
+              fill="none"
+              stroke={`url(#${line.gradientId})`}
+              strokeWidth={line.strokeWidth}
+              strokeLinecap="round"
+              style={{
+                filter:
+                  "drop-shadow(0 0 10px rgba(127,232,255,0.28)) drop-shadow(0 0 22px rgba(52,180,255,0.14))",
+              }}
+            />
+            <circle
+              cx={line.x2}
+              cy={line.y2}
+              r={2.2}
+              fill="rgb(127,232,255)"
+              fillOpacity={0.65}
+              style={{ filter: "drop-shadow(0 0 10px rgba(127,232,255,0.55))" }}
+            />
+          </g>
+        ))}
+      </svg>
+
+      {items.map((item) => {
+        const depthScale = 0.78 + item.depth * 0.22;
+        const depthOpacity = 0.42 + item.depth * 0.58;
+        const isActive = selectedProjectId === item.id;
+        const isHovered = hoveredProjectId === item.id;
+
+        return (
+          <button
+            key={item.id}
+            type="button"
+            className={`group absolute flex items-center justify-between gap-3 rounded-full border px-4 py-3 text-left text-[11px] uppercase tracking-[0.32em] backdrop-blur-xl transition duration-200 ${buttonPointerClass} ${
+              isActive || isHovered
+                ? "border-[rgba(127,232,255,0.6)] bg-[rgba(255,255,255,0.12)] text-white shadow-[0_0_0_1px_rgba(127,232,255,0.45),0_0_30px_rgba(127,232,255,0.12),0_18px_55px_rgba(0,0,0,0.35)]"
+                : "border-[rgba(127,232,255,0.3)] bg-[rgba(255,255,255,0.08)] text-[rgba(255,255,255,0.85)] shadow-[0_0_0_1px_rgba(127,232,255,0.12),0_12px_40px_rgba(0,0,0,0.25)] hover:border-[rgba(127,232,255,0.5)] hover:bg-[rgba(255,255,255,0.12)] hover:text-white"
+            }`}
+            style={{
+              top: item.tagY,
+              left: item.tagX,
+              width: tagWidth,
+              height: tagHeight,
+              transform: `translate(-50%, -50%) scale(${depthScale})`,
+              opacity: depthOpacity,
+              filter: item.depth < 0.45 ? "blur(0.35px)" : "none",
+            }}
+            onPointerEnter={() => hoverProject(item.id)}
+            onPointerLeave={() => hoverProject(null)}
+            onFocus={() => hoverProject(item.id)}
+            onBlur={() => hoverProject(null)}
+            onClick={() => {
+              selectProject(item.id);
+            }}
+            aria-label={`Open ${item.title}`}
+          >
+            <span className="relative flex items-center gap-3">
+              <span
+                aria-hidden
+                className={`h-2 w-2 rounded-full ${
+                  isActive || isHovered
+                    ? "bg-[rgb(127,232,255)]"
+                    : "bg-[rgba(127,232,255,0.55)]"
+                }`}
+                style={{
+                  boxShadow:
+                    isActive || isHovered
+                      ? "0 0 18px rgba(127,232,255,0.65)"
+                      : "0 0 12px rgba(127,232,255,0.18)",
+                }}
+              />
+              <span className="leading-none">{item.title}</span>
+            </span>
+
+            <span
+              aria-hidden
+              className="h-6 w-6 rounded-full border border-[rgba(127,232,255,0.22)] bg-[rgba(255,255,255,0.06)]"
+              style={{
+                boxShadow:
+                  isActive || isHovered
+                    ? "0 0 18px rgba(127,232,255,0.25)"
+                    : "0 0 18px rgba(127,232,255,0.08)",
+              }}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
