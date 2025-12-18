@@ -12,6 +12,19 @@ export type OrbCanvasSize = {
   height: number;
 };
 
+export type OrbTagRect = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
+export type OrbTagMorph = {
+  projectId: string;
+  rect: OrbTagRect;
+  direction: { x: number; y: number };
+};
+
 type OrbState = {
   selectedProjectId: string | null;
   lastSelectedProjectId: string | null;
@@ -19,6 +32,7 @@ type OrbState = {
   isFocused: boolean;
   focusStrength: number;
   revealProgress: number;
+  tagMorph: OrbTagMorph | null;
   nodeProjections: Record<string, OrbNodeProjection>;
   canvasSize: OrbCanvasSize | null;
   selectProject: (id: string | null) => void;
@@ -26,6 +40,7 @@ type OrbState = {
   setFocused: (focused: boolean) => void;
   setFocusStrength: (strength: number) => void;
   setRevealProgress: (progress: number) => void;
+  setTagMorph: (morph: OrbTagMorph | null) => void;
   setNodeProjections: (projections: Record<string, OrbNodeProjection>) => void;
   setCanvasSize: (size: OrbCanvasSize) => void;
 };
@@ -37,6 +52,7 @@ export const useOrbStore = create<OrbState>((set) => ({
   isFocused: false,
   focusStrength: 0,
   revealProgress: 0,
+  tagMorph: null,
   nodeProjections: {},
   canvasSize: null,
   selectProject: (id) =>
@@ -48,6 +64,7 @@ export const useOrbStore = create<OrbState>((set) => ({
   setFocused: (isFocused) => set({ isFocused }),
   setFocusStrength: (focusStrength) => set({ focusStrength }),
   setRevealProgress: (revealProgress) => set({ revealProgress }),
+  setTagMorph: (tagMorph) => set({ tagMorph }),
   setNodeProjections: (nodeProjections) => set({ nodeProjections }),
   setCanvasSize: (canvasSize) => set({ canvasSize }),
 }));

@@ -26,7 +26,7 @@ const zoomSettings = {
 const focusDurations = {
   zoom: 0.85,
   rotation: 0.95,
-  strength: 0.6,
+  strength: 0.95,
 };
 
 function clamp01(value: number) {
@@ -120,7 +120,7 @@ export function useOrbFocus({
     strengthTweenRef.current = gsap.to(strengthRef.current, {
       value: nextStrength,
       duration: prefersReducedMotion ? 0 : focusDurations.strength,
-      ease: focused ? "power2.out" : "power2.inOut",
+      ease: "power2.inOut",
       onUpdate: () => {
         setFocusStrength(clamp01(strengthRef.current.value));
       },

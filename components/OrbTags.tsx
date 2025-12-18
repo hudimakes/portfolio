@@ -64,10 +64,12 @@ export default function OrbTags() {
   const selectedProjectId = useOrbStore((state) => state.selectedProjectId);
   const hoveredProjectId = useOrbStore((state) => state.hoveredProjectId);
   const focusStrength = useOrbStore((state) => state.focusStrength);
+  const tagMorph = useOrbStore((state) => state.tagMorph);
   const nodeProjections = useOrbStore((state) => state.nodeProjections);
   const canvasSize = useOrbStore((state) => state.canvasSize);
   const hoverProject = useOrbStore((state) => state.hoverProject);
   const selectProject = useOrbStore((state) => state.selectProject);
+  const setTagMorph = useOrbStore((state) => state.setTagMorph);
   const prefersReducedMotion = usePrefersReducedMotion();
   const [tagRevealProgress, setTagRevealProgress] = useState(0);
 
@@ -329,6 +331,7 @@ export default function OrbTags() {
         const depthOpacity = 0.42 + item.depth * 0.58;
         const isActive = selectedProjectId === item.id;
         const isHovered = hoveredProjectId === item.id;
+        const shouldHideTag = Boolean(isActive && tagMorph?.projectId === item.id);
 
         return (
           <button
@@ -345,14 +348,34 @@ export default function OrbTags() {
               width: tagWidth,
               height: tagHeight,
               transform: `translate(-50%, -50%) scale(${depthScale})`,
-              opacity: depthOpacity,
+              opacity: shouldHideTag ? 0 : depthOpacity,
+              pointerEvents: shouldHideTag ? "none" : undefined,
               filter: item.depth < 0.45 ? "blur(0.35px)" : "none",
             }}
             onPointerEnter={() => hoverProject(item.id)}
             onPointerLeave={() => hoverProject(null)}
             onFocus={() => hoverProject(item.id)}
             onBlur={() => hoverProject(null)}
-            onClick={() => {
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              const centerX = rect.left + rect.width / 2;
+              const centerY = rect.top + rect.height / 2;
+              const viewportCenterX = window.innerWidth / 2;
+              const viewportCenterY = window.innerHeight / 2;
+              const vx = centerX - viewportCenterX;
+              const vy = centerY - viewportCenterY;
+              const length = Math.hypot(vx, vy) || 1;
+
+              setTagMorph({
+                projectId: item.id,
+                rect: {
+                  left: rect.left,
+                  top: rect.top,
+                  width: rect.width,
+                  height: rect.height,
+                },
+                direction: { x: vx / length, y: vy / length },
+              });
               selectProject(item.id);
             }}
             aria-label={`Open ${item.title}`}
