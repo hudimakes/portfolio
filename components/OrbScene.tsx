@@ -4,6 +4,7 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { Suspense, useRef } from "react";
 import type { Group } from "three";
 import Orb from "@/components/Orb";
+import { useIsMobile } from "@/lib/useIsMobile";
 import ProjectMarker from "@/components/ProjectMarker";
 import { projects } from "@/data/projects";
 import { useOrbDrag } from "@/lib/useOrbDrag";
@@ -50,11 +51,21 @@ function SceneContents({ scrollRootSelector }: SceneContentsProps) {
 }
 
 export default function OrbScene({ scrollRootSelector }: OrbSceneProps) {
+  const isMobile = useIsMobile();
+  const rawDpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+  const mobileDprCap = 1.35;
+  const deviceDpr = isMobile ? [1, Math.max(1, Math.min(mobileDprCap, rawDpr))] : [1, 1.5];
+  const glSettings = {
+    antialias: true,
+    alpha: true,
+    powerPreference: "high-performance" as const,
+  };
+
   return (
     <Canvas
       className="h-full w-full cursor-grab active:cursor-grabbing"
-      dpr={[1, 1.5]}
-      gl={{ antialias: true, alpha: true }}
+      dpr={deviceDpr}
+      gl={glSettings}
       camera={{ position: [0, 0, 11.2], fov: 45 }}
     >
       <ambientLight intensity={0.6} />

@@ -91,6 +91,7 @@ export default function OrbTags() {
     ? layoutSettings.orbitPaddingMobile
     : layoutSettings.orbitPaddingDesktop;
   const safeMargin = layoutSettings.safeMargin;
+  const tagBlurClass = isMobile ? "backdrop-blur-sm" : "backdrop-blur-xl";
 
   const items = useMemo<TagItem[]>(() => {
     if (!width || !height) {
@@ -310,8 +311,9 @@ export default function OrbTags() {
               strokeWidth={line.strokeWidth}
               strokeLinecap="round"
               style={{
-                filter:
-                  "drop-shadow(0 0 10px rgba(127,232,255,0.28)) drop-shadow(0 0 22px rgba(52,180,255,0.14))",
+                filter: isMobile
+                  ? undefined
+                  : "drop-shadow(0 0 10px rgba(127,232,255,0.28)) drop-shadow(0 0 22px rgba(52,180,255,0.14))",
               }}
             />
             <circle
@@ -320,7 +322,11 @@ export default function OrbTags() {
               r={2.2}
               fill="rgb(127,232,255)"
               fillOpacity={0.65}
-              style={{ filter: "drop-shadow(0 0 10px rgba(127,232,255,0.55))" }}
+              style={{
+                filter: isMobile
+                  ? undefined
+                  : "drop-shadow(0 0 10px rgba(127,232,255,0.55))",
+              }}
             />
           </g>
         ))}
@@ -337,7 +343,7 @@ export default function OrbTags() {
           <button
             key={item.id}
             type="button"
-            className={`group absolute flex items-center justify-between gap-3 rounded-full border px-4 py-3 text-left text-[11px] uppercase tracking-[0.32em] backdrop-blur-xl transition duration-200 ${buttonPointerClass} ${
+            className={`group absolute flex items-center justify-between gap-3 rounded-full border px-4 py-3 text-left text-[11px] uppercase tracking-[0.32em] ${tagBlurClass} transition duration-200 ${buttonPointerClass} ${
               isActive || isHovered
                 ? "border-[rgba(127,232,255,0.6)] bg-[rgba(255,255,255,0.12)] text-white shadow-[0_0_0_1px_rgba(127,232,255,0.45),0_0_30px_rgba(127,232,255,0.12),0_18px_55px_rgba(0,0,0,0.35)]"
                 : "border-[rgba(127,232,255,0.3)] bg-[rgba(255,255,255,0.08)] text-[rgba(255,255,255,0.85)] shadow-[0_0_0_1px_rgba(127,232,255,0.12),0_12px_40px_rgba(0,0,0,0.25)] hover:border-[rgba(127,232,255,0.5)] hover:bg-[rgba(255,255,255,0.12)] hover:text-white"
@@ -350,7 +356,7 @@ export default function OrbTags() {
               transform: `translate(-50%, -50%) scale(${depthScale})`,
               opacity: shouldHideTag ? 0 : depthOpacity,
               pointerEvents: shouldHideTag ? "none" : undefined,
-              filter: item.depth < 0.45 ? "blur(0.35px)" : "none",
+              filter: !isMobile && item.depth < 0.45 ? "blur(0.35px)" : "none",
             }}
             onPointerEnter={() => hoverProject(item.id)}
             onPointerLeave={() => hoverProject(null)}

@@ -251,13 +251,14 @@ export default function ProjectUI() {
   ]);
 
   const overlayStyle = useMemo<CSSProperties>(() => {
-    const blurStrength = Math.pow(normalizedStrength, 0.8);
+    const blurStrength = isMobile ? 0 : Math.pow(normalizedStrength, 0.8);
+    const blurValue = blurStrength * 12;
 
     return {
       backgroundColor: `rgba(0, 0, 0, ${0.45 * normalizedStrength})`,
-      backdropFilter: `blur(${blurStrength * 12}px)`,
+      backdropFilter: blurValue > 0 ? `blur(${blurValue}px)` : undefined,
     };
-  }, [normalizedStrength]);
+  }, [isMobile, normalizedStrength]);
 
   const closePanel = () => {
     setFrozenCenter(computedCenter);
