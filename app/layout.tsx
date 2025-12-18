@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Hudimakes | Orb Portfolio",
+  title: "Hudimakes",
   description:
     "A scroll-driven 3D orb portfolio that maps selected projects across a futuristic interface.",
 };

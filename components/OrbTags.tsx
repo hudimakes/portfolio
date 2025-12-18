@@ -54,7 +54,7 @@ function getEstimatedOrbRadius({
   sphereRadius?: number;
   fovDegrees?: number;
 }) {
-  const cameraZ = isMobile ? 11.2 : 7.6;
+  const cameraZ = isMobile ? 10 : 6.4;
   const halfFov = (fovDegrees * Math.PI) / 360;
   const tanHalfFov = Math.tan(halfFov) || 1;
   return (sphereRadius / cameraZ / tanHalfFov) * (height / 2);

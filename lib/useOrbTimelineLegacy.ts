@@ -29,8 +29,8 @@ const DEG_TO_RAD = Math.PI / 180;
 const defaultRotation: Rotation = { x: 0, y: 0, z: 0 };
 
 const zoomSettings = {
-  desktop: { baseZ: 7.6, focusZ: 5.8 },
-  mobile: { baseZ: 11.2, focusZ: 8.5 },
+  desktop: { baseZ: 6.4, focusZ: 4.6 },
+  mobile: { baseZ: 10, focusZ: 7.3 },
 };
 
 const timelineDurations = {
@@ -448,4 +448,3 @@ export function useOrbTimelineLegacy({
 
   return { focusOnProject };
 }
-

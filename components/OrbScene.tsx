@@ -55,7 +55,7 @@ export default function OrbScene({ scrollRootSelector }: OrbSceneProps) {
       className="h-full w-full cursor-grab active:cursor-grabbing"
       dpr={[1, 1.5]}
       gl={{ antialias: true, alpha: true }}
-      camera={{ position: [0, 0, 12.4], fov: 45 }}
+      camera={{ position: [0, 0, 11.2], fov: 45 }}
     >
       <ambientLight intensity={0.6} />
       <directionalLight position={[4, 3, 5]} intensity={1.2} />

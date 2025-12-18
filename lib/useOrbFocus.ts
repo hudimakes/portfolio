@@ -19,8 +19,8 @@ type UseOrbFocusOptions = {
 };
 
 const zoomSettings = {
-  desktop: { introZ: 12.4, baseZ: 7.6, focusZ: 5.8 },
-  mobile: { introZ: 18.2, baseZ: 11.2, focusZ: 8.5 },
+  desktop: { introZ: 11.2, baseZ: 6.4, focusZ: 4.6 },
+  mobile: { introZ: 17, baseZ: 10, focusZ: 7.3 },
 };
 
 const focusDurations = {
