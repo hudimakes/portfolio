@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { projects } from "@/data/projects";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { useOrbStore } from "@/lib/useOrbStore";
@@ -64,6 +64,21 @@ export default function ProjectUI() {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [frozenCenter, setFrozenCenter] = useState<{ x: number; y: number } | null>(null);
   const [panelSize, setPanelSize] = useState<Size>({ width: 0, height: 0 });
+  const [clientViewport, setClientViewport] = useState<Size | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const updateViewport = () => {
+      setClientViewport({ width: window.innerWidth, height: window.innerHeight });
+    };
+
+    updateViewport();
+    window.addEventListener("resize", updateViewport);
+    return () => {
+      window.removeEventListener("resize", updateViewport);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const card = cardRef.current;
@@ -85,11 +100,8 @@ export default function ProjectUI() {
     });
   }, [displayProjectId, isMobile]);
 
-  const viewportWidth =
-    canvasSize?.width ?? (typeof window !== "undefined" ? window.innerWidth : 0);
-  const viewportHeight =
-    canvasSize?.height ??
-    (typeof window !== "undefined" ? window.innerHeight : 0);
+  const viewportWidth = canvasSize?.width ?? clientViewport?.width ?? 0;
+  const viewportHeight = canvasSize?.height ?? clientViewport?.height ?? 0;
   const viewportCenterX = viewportWidth / 2;
   const viewportCenterY = viewportHeight / 2;
 
