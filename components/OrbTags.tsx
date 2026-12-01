@@ -16,6 +16,7 @@ type TagItem = {
   nodeY: number;
   tagX: number;
   tagY: number;
+  color: { r: number; g: number; b: number };
 };
 
 const layoutSettings = {
@@ -42,6 +43,29 @@ function clamp(value: number, min: number, max: number) {
 function smoothstep(t: number) {
   return t * t * (3 - 2 * t);
 }
+
+function hexToRgb(hex: string | null | undefined): { r: number; g: number; b: number } | null {
+  if (!hex) return null;
+  const cleaned = hex.replace("#", "").trim();
+  if (cleaned.length === 3) {
+    const [r, g, b] = cleaned.split("");
+    return {
+      r: parseInt(r + r, 16),
+      g: parseInt(g + g, 16),
+      b: parseInt(b + b, 16),
+    };
+  }
+  if (cleaned.length !== 6) return null;
+  const value = parseInt(cleaned, 16);
+  if (Number.isNaN(value)) return null;
+  return {
+    r: (value >> 16) & 255,
+    g: (value >> 8) & 255,
+    b: value & 255,
+  };
+}
+
+const defaultAccent = { r: 127, g: 232, b: 255 };
 
 function getEstimatedOrbRadius({
   height,
@@ -133,6 +157,7 @@ export default function OrbTags() {
       const desiredTagY = projection.y + uy * tetherLength;
       const tagX = clamp(desiredTagX, minX, maxX);
       const tagY = clamp(desiredTagY, minY, maxY);
+      const color = hexToRgb(project.themeColor) ?? defaultAccent;
 
       return {
         id: project.id,
@@ -142,6 +167,7 @@ export default function OrbTags() {
         nodeY: projection.y,
         tagX,
         tagY,
+        color,
       };
     });
   }, [
@@ -236,6 +262,7 @@ export default function OrbTags() {
       const isActive = selectedProjectId === item.id || hoveredProjectId === item.id;
       const alpha = 0.35 + item.depth * 0.55;
       const strokeWidth = isActive ? 1.7 : 1.2;
+      const colorCss = `${item.color.r}, ${item.color.g}, ${item.color.b}`;
 
       const dx = item.nodeX - item.tagX;
       const dy = item.nodeY - item.tagY;
@@ -265,6 +292,7 @@ export default function OrbTags() {
         strokeWidth,
         stopBright,
         stopDim,
+        colorCss,
       };
     });
   }, [hoveredProjectId, items, selectedProjectId, tagHeight, tagWidth]);
@@ -289,15 +317,15 @@ export default function OrbTags() {
             >
               <stop
                 offset="0%"
-                stopColor="rgb(127,232,255)"
+                stopColor={`rgb(${line.colorCss})`}
                 stopOpacity={line.stopBright}
               />
               <stop
                 offset="60%"
-                stopColor="rgb(127,232,255)"
+                stopColor={`rgb(${line.colorCss})`}
                 stopOpacity={line.stopDim}
               />
-              <stop offset="100%" stopColor="rgb(127,232,255)" stopOpacity={0} />
+              <stop offset="100%" stopColor={`rgb(${line.colorCss})`} stopOpacity={0} />
             </linearGradient>
           ))}
         </defs>
@@ -313,19 +341,19 @@ export default function OrbTags() {
               style={{
                 filter: isMobile
                   ? undefined
-                  : "drop-shadow(0 0 10px rgba(127,232,255,0.28)) drop-shadow(0 0 22px rgba(52,180,255,0.14))",
+                  : `drop-shadow(0 0 10px rgba(${line.colorCss},0.28)) drop-shadow(0 0 22px rgba(${line.colorCss},0.16))`,
               }}
             />
             <circle
               cx={line.x2}
               cy={line.y2}
               r={2.2}
-              fill="rgb(127,232,255)"
+              fill={`rgb(${line.colorCss})`}
               fillOpacity={0.65}
               style={{
                 filter: isMobile
                   ? undefined
-                  : "drop-shadow(0 0 10px rgba(127,232,255,0.55))",
+                  : `drop-shadow(0 0 10px rgba(${line.colorCss},0.55))`,
               }}
             />
           </g>
@@ -338,15 +366,20 @@ export default function OrbTags() {
         const isActive = selectedProjectId === item.id;
         const isHovered = hoveredProjectId === item.id;
         const shouldHideTag = Boolean(isActive && tagMorph?.projectId === item.id);
+        const accentCss = `${item.color.r}, ${item.color.g}, ${item.color.b}`;
+        const borderColor = `rgba(${accentCss},${isActive || isHovered ? 0.6 : 0.32})`;
+        const bgColor =
+          isActive || isHovered ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.08)";
+        const shadow = isActive || isHovered
+          ? `0 0 0 1px rgba(${accentCss},0.45),0 0 30px rgba(${accentCss},0.12),0 18px 55px rgba(0,0,0,0.35)`
+          : `0 0 0 1px rgba(${accentCss},0.12),0 12px 40px rgba(0,0,0,0.25)`;
 
         return (
           <button
             key={item.id}
             type="button"
             className={`group absolute flex items-center justify-between gap-3 rounded-full border px-4 py-3 text-left text-[11px] uppercase tracking-[0.32em] ${tagBlurClass} transition duration-200 ${buttonPointerClass} ${
-              isActive || isHovered
-                ? "border-[rgba(127,232,255,0.6)] bg-[rgba(255,255,255,0.12)] text-white shadow-[0_0_0_1px_rgba(127,232,255,0.45),0_0_30px_rgba(127,232,255,0.12),0_18px_55px_rgba(0,0,0,0.35)]"
-                : "border-[rgba(127,232,255,0.3)] bg-[rgba(255,255,255,0.08)] text-[rgba(255,255,255,0.85)] shadow-[0_0_0_1px_rgba(127,232,255,0.12),0_12px_40px_rgba(0,0,0,0.25)] hover:border-[rgba(127,232,255,0.5)] hover:bg-[rgba(255,255,255,0.12)] hover:text-white"
+              isActive || isHovered ? "text-white" : "text-[rgba(255,255,255,0.85)] hover:text-white"
             }`}
             style={{
               top: item.tagY,
@@ -357,6 +390,9 @@ export default function OrbTags() {
               opacity: shouldHideTag ? 0 : depthOpacity,
               pointerEvents: shouldHideTag ? "none" : undefined,
               filter: !isMobile && item.depth < 0.45 ? "blur(0.35px)" : "none",
+              borderColor,
+              backgroundColor: bgColor,
+              boxShadow: shadow,
             }}
             onPointerEnter={() => hoverProject(item.id)}
             onPointerLeave={() => hoverProject(null)}
@@ -389,16 +425,15 @@ export default function OrbTags() {
             <span className="relative flex items-center gap-3">
               <span
                 aria-hidden
-                className={`h-2 w-2 rounded-full ${
-                  isActive || isHovered
-                    ? "bg-[rgb(127,232,255)]"
-                    : "bg-[rgba(127,232,255,0.55)]"
-                }`}
+                className="h-2 w-2 rounded-full"
                 style={{
+                  backgroundColor: isActive || isHovered
+                    ? `rgb(${accentCss})`
+                    : `rgba(${accentCss},0.65)`,
                   boxShadow:
                     isActive || isHovered
-                      ? "0 0 18px rgba(127,232,255,0.65)"
-                      : "0 0 12px rgba(127,232,255,0.18)",
+                      ? `0 0 18px rgba(${accentCss},0.65)`
+                      : `0 0 12px rgba(${accentCss},0.18)`,
                 }}
               />
               <span className="leading-none">{item.title}</span>
@@ -406,12 +441,13 @@ export default function OrbTags() {
 
             <span
               aria-hidden
-              className="h-6 w-6 rounded-full border border-[rgba(127,232,255,0.22)] bg-[rgba(255,255,255,0.06)]"
+              className="h-6 w-6 rounded-full border bg-[rgba(255,255,255,0.06)]"
               style={{
+                borderColor: `rgba(${accentCss},0.26)`,
                 boxShadow:
                   isActive || isHovered
-                    ? "0 0 18px rgba(127,232,255,0.25)"
-                    : "0 0 18px rgba(127,232,255,0.08)",
+                    ? `0 0 18px rgba(${accentCss},0.25)`
+                    : `0 0 18px rgba(${accentCss},0.12)`,
               }}
             />
           </button>

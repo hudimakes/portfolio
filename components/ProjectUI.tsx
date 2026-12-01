@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import type { CSSProperties } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { projects } from "@/data/projects";
@@ -36,6 +37,29 @@ function mixRgba(from: Rgba, to: Rgba, t: number) {
   return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
+function hexToRgb(hex: string | null | undefined): { r: number; g: number; b: number } | null {
+  if (!hex) return null;
+  const cleaned = hex.replace("#", "").trim();
+  if (cleaned.length === 3) {
+    const [r, g, b] = cleaned.split("");
+    return {
+      r: parseInt(r + r, 16),
+      g: parseInt(g + g, 16),
+      b: parseInt(b + b, 16),
+    };
+  }
+  if (cleaned.length !== 6) return null;
+  const value = parseInt(cleaned, 16);
+  if (Number.isNaN(value)) return null;
+  return {
+    r: (value >> 16) & 255,
+    g: (value >> 8) & 255,
+    b: value & 255,
+  };
+}
+
+const defaultAccent: Rgba = { r: 127, g: 232, b: 255, a: 1 };
+
 export default function ProjectUI() {
   const selectedProjectId = useOrbStore((state) => state.selectedProjectId);
   const lastSelectedProjectId = useOrbStore(
@@ -66,6 +90,13 @@ export default function ProjectUI() {
   const [panelSize, setPanelSize] = useState<Size>({ width: 0, height: 0 });
   const [clientViewport, setClientViewport] = useState<Size | null>(null);
 
+  const accent = useMemo<Rgba>(() => {
+    const rgb = hexToRgb(displayProject?.themeColor);
+    if (!rgb) return defaultAccent;
+    return { ...rgb, a: 1 };
+  }, [displayProject?.themeColor]);
+
+  const accentCss = `${accent.r}, ${accent.g}, ${accent.b}`;
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -217,13 +248,13 @@ export default function ProjectUI() {
 
     const glowStrength = morphSource ? 1 - morphProgress : 0;
     const borderColor = mixRgba(
-      { r: 127, g: 232, b: 255, a: 0.6 },
-      { r: 255, g: 255, b: 255, a: 0.15 },
+      { ...accent, a: 0.7 },
+      { r: 255, g: 255, b: 255, a: 0.16 },
       morphProgress
     );
     const backgroundColor = mixRgba(
-      { r: 255, g: 255, b: 255, a: 0.12 },
-      { r: 255, g: 255, b: 255, a: 0.1 },
+      { r: 22, g: 26, b: 34, a: 0.85 },
+      { ...accent, a: 0.18 },
       morphProgress
     );
 
@@ -233,11 +264,15 @@ export default function ProjectUI() {
       borderRadius: `${radius}px`,
       borderColor,
       backgroundColor,
-      boxShadow: `0 0 0 1px rgba(127,232,255,${0.45 * glowStrength}), 0 0 30px rgba(127,232,255,${0.14 * glowStrength}), 0 20px 80px rgba(0,0,0,0.35)`,
+      boxShadow: `0 0 0 1px rgba(${accentCss},${0.45 * glowStrength}), 0 0 30px rgba(${accentCss},${0.18 * glowStrength}), 0 20px 80px rgba(0,0,0,0.35)`,
+      outline: `1px solid rgba(${accentCss},0.32)`,
+      outlineOffset: 3,
       transformOrigin: "center",
       willChange: "transform, opacity",
     };
   }, [
+    accent,
+    accentCss,
     cardOpacity,
     displayProjectId,
     morphProgress,
@@ -293,8 +328,11 @@ export default function ProjectUI() {
           <span className="flex items-center gap-3 text-[11px] uppercase tracking-[0.32em] text-white">
             <span
               aria-hidden
-              className="h-2 w-2 rounded-full bg-[rgb(127,232,255)]"
-              style={{ boxShadow: "0 0 18px rgba(127,232,255,0.65)" }}
+              className="h-2 w-2 rounded-full"
+              style={{
+                backgroundColor: `rgb(${accentCss})`,
+                boxShadow: `0 0 18px rgba(${accentCss},0.65)`,
+              }}
             />
             <span className="leading-none">
               {displayProject?.title ?? "Orb Portfolio"}
@@ -303,8 +341,11 @@ export default function ProjectUI() {
 
           <span
             aria-hidden
-            className="h-6 w-6 rounded-full border border-[rgba(127,232,255,0.22)] bg-[rgba(255,255,255,0.06)]"
-            style={{ boxShadow: "0 0 18px rgba(127,232,255,0.25)" }}
+            className="h-6 w-6 rounded-full border bg-[rgba(255,255,255,0.06)]"
+            style={{
+              borderColor: `rgba(${accentCss},0.26)`,
+              boxShadow: `0 0 18px rgba(${accentCss},0.25)`,
+            }}
           />
         </div>
 
@@ -335,6 +376,36 @@ export default function ProjectUI() {
             <p className="mt-4 text-sm leading-6 text-white/70">
               {displayProject.description}
             </p>
+          ) : null}
+          {displayProject ? (
+            <div
+              className="mt-5 overflow-hidden rounded-xl border"
+              style={{
+                borderColor: `rgba(${accentCss},0.25)`,
+                backgroundColor: `rgba(${accentCss},0.05)`,
+                boxShadow: `0 12px 40px rgba(${accentCss},0.12)`,
+              }}
+            >
+              {displayProject.thumbnail ? (
+                <div className="relative aspect-[4/3]">
+                  <Image
+                    src={displayProject.thumbnail}
+                    alt={`${displayProject.title} thumbnail`}
+                    fill
+                    className="object-cover"
+                    sizes="360px"
+                    priority={false}
+                  />
+                </div>
+              ) : (
+                <div
+                  className="aspect-[4/3]"
+                  style={{
+                    background: `radial-gradient(circle at 22% 28%, rgba(${accentCss},0.35), rgba(${accentCss},0.12) 42%, rgba(${accentCss},0.05) 70%), linear-gradient(135deg, rgba(${accentCss},0.18), rgba(255,255,255,0.04))`,
+                  }}
+                />
+              )}
+            </div>
           ) : null}
           {displayProject ? (
             <div className="mt-6 flex flex-wrap gap-3">

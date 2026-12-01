@@ -21,6 +21,7 @@ export default function ProjectMarker({
     () => latLonToVector3(project.lat, project.lon, radius),
     [project.lat, project.lon, radius]
   );
+  const accent = project.themeColor || "#7fe8ff";
 
   const hoveredProjectId = useOrbStore((state) => state.hoveredProjectId);
   const selectedProjectId = useOrbStore((state) => state.selectedProjectId);
@@ -50,9 +51,9 @@ export default function ProjectMarker({
           <mesh>
             <sphereGeometry args={[0.03, 18, 18]} />
             <meshStandardMaterial
-              color={isActive ? "#e9fbff" : "#f8fbff"}
-              emissive={isActive ? "#7fe8ff" : "#3aa6ff"}
-              emissiveIntensity={isActive ? 1.6 : 0.6}
+              color={accent}
+              emissive={accent}
+              emissiveIntensity={isActive ? 1.35 : 0.55}
               roughness={0.3}
               metalness={0.2}
             />
@@ -60,7 +61,7 @@ export default function ProjectMarker({
           <mesh>
             <ringGeometry args={[0.05, 0.08, 32]} />
             <meshBasicMaterial
-              color={isActive ? "#7fe8ff" : "#77bff5"}
+              color={accent}
               transparent
               opacity={isActive ? 0.8 : 0.35}
               depthWrite={false}
