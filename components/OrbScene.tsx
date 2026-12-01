@@ -54,7 +54,9 @@ export default function OrbScene({ scrollRootSelector }: OrbSceneProps) {
   const isMobile = useIsMobile();
   const rawDpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
   const mobileDprCap = 1.35;
-  const deviceDpr = isMobile ? [1, Math.max(1, Math.min(mobileDprCap, rawDpr))] : [1, 1.5];
+  const deviceDpr: [number, number] = isMobile
+    ? [1, Math.max(1, Math.min(mobileDprCap, rawDpr))]
+    : [1, 1.5];
   const glSettings = {
     antialias: true,
     alpha: true,
