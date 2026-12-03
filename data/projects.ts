@@ -89,7 +89,7 @@ export const projects: Project[] = [
     themeColor: "#4F46E5",
     thumbnail: "/projects/biddyfly.png",
     links: [
-      { label: "Live", href: "https://dev.biddyfly.com" },
+      { label: "Live", href: "https://demo-web-production-e97caba2.up.railway.app/demo" },
     ],
     panelOffset: { x: -230, y: 190 },
     tagSide: "left",
