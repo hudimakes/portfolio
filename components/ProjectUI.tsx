@@ -1,13 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import type { ComponentProps, CSSProperties } from "react";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ComponentProps } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getSoundHoverHandlers, OrbSoundContext } from "@/components/OrbAudio";
 import SoundLink from "@/components/SoundLink";
 import { projects } from "@/data/projects";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { useOrbStore } from "@/lib/useOrbStore";
+import type { OrbNodeProjection } from "@/lib/useOrbStore";
 
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
@@ -74,31 +75,23 @@ export default function ProjectUI() {
   const lastSelectedProjectId = useOrbStore(
     (state) => state.lastSelectedProjectId
   );
-  const focusStrength = useOrbStore((state) => state.focusStrength);
+  const isBlocking = useOrbStore((state) => state.focusStrength > 0.05);
+  const isInteractive = useOrbStore((state) => state.focusStrength > 0.55);
   const selectProject = useOrbStore((state) => state.selectProject);
-  const orbCenterProjection = useOrbStore((state) => state.orbCenterProjection);
   const tagMorph = useOrbStore((state) => state.tagMorph);
   const canvasSize = useOrbStore((state) => state.canvasSize);
   const setHomeReturnFocusId = useOrbStore((state) => state.setHomeReturnFocusId);
   const isMobile = useIsMobile();
 
   const displayProjectId = selectedProjectId ?? lastSelectedProjectId;
-  const nodeProjection = useOrbStore((state) =>
-    displayProjectId ? state.nodeProjections[displayProjectId] : null
-  );
   const displayProject = useMemo(
     () => projects.find((item) => item.id === displayProjectId) ?? null,
     [displayProjectId]
   );
 
-  const normalizedStrength = clamp01(focusStrength);
-  const panelOpacity = Math.pow(normalizedStrength, 1.15);
-  const isBlocking = normalizedStrength > 0.05;
-  const isPanelVisible = Boolean(
-    displayProjectId && (selectedProjectId || normalizedStrength > 0.05)
-  );
-  const isInteractive = normalizedStrength > 0.55;
-
+  const isPanelVisible = Boolean(displayProjectId && (selectedProjectId || isBlocking));
+  const dimRef = useRef<HTMLDivElement | null>(null);
+  const blurRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [frozenCenter, setFrozenCenter] = useState<{ x: number; y: number } | null>(null);
   const [projectExitMotion, setProjectExitMotion] = useState<ProjectExitMotion | null>(null);
@@ -158,7 +151,14 @@ export default function ProjectUI() {
   const viewportCenterX = viewportWidth / 2;
   const viewportCenterY = viewportHeight / 2;
 
-  const computedCenter = useMemo(() => {
+  const estimatedWidth = Math.min(isMobile ? 360 : 760, viewportWidth * 0.86);
+  const targetWidth = Math.min(panelSize.width || estimatedWidth, estimatedWidth);
+  const targetHeight = Math.min(
+    panelSize.height || Math.min(isMobile ? 600 : 520, Math.max(320, viewportHeight * 0.76)),
+    Math.min(672, viewportHeight * 0.76)
+  );
+
+  const getPanelCenter = useCallback((nodeProjection?: OrbNodeProjection) => {
     if (!viewportWidth || !viewportHeight) {
       return { x: 0, y: 0 };
     }
@@ -195,13 +195,6 @@ export default function ProjectUI() {
     x += fineOffset.x * fineOffsetFactor;
     y += fineOffset.y * fineOffsetFactor;
 
-    const estimatedWidth = isMobile
-      ? Math.min(360, viewportWidth * 0.86)
-      : Math.min(760, viewportWidth * 0.86);
-    const estimatedHeight = Math.min(isMobile ? 600 : 520, Math.max(320, viewportHeight * 0.76));
-    const targetWidth = Math.min(panelSize.width || estimatedWidth, estimatedWidth);
-    const maxPanelHeight = Math.min(672, viewportHeight * 0.76);
-    const targetHeight = Math.min(panelSize.height || estimatedHeight, maxPanelHeight);
     const safeMargin = 16;
     const halfWidth = targetWidth / 2;
     const halfHeight = targetHeight / 2;
@@ -215,9 +208,8 @@ export default function ProjectUI() {
     displayProject,
     displayProjectId,
     isMobile,
-    nodeProjection,
-    panelSize.height,
-    panelSize.width,
+    targetHeight,
+    targetWidth,
     tagMorph,
     viewportCenterX,
     viewportCenterY,
@@ -225,130 +217,113 @@ export default function ProjectUI() {
     viewportWidth,
   ]);
 
-  const targetCenter = selectedProjectId
-    ? computedCenter
-    : projectExitMotion?.projectId === displayProjectId && orbCenterProjection
-      ? {
-          x: projectExitMotion.startCenter.x + orbCenterProjection.x - projectExitMotion.startOrbCenter.x,
-          y: projectExitMotion.startCenter.y + orbCenterProjection.y - projectExitMotion.startOrbCenter.y,
-        }
-      : frozenCenter ?? computedCenter;
-
   const morphSource =
     selectedProjectId && tagMorph?.projectId === selectedProjectId ? tagMorph : null;
-  const morphProgress = morphSource ? smoothstep(normalizedStrength) : 1;
-  const faceProgress = isPanelVisible ? smoothstep(normalizedStrength) : 0;
-  const tagFaceOpacity = 1 - faceProgress;
-  const panelFaceOpacity = faceProgress;
+  const activeExit = projectExitMotion?.projectId === displayProjectId ? projectExitMotion : null;
 
-  const cardOpacity = selectedProjectId ? 1 : panelOpacity;
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const dim = dimRef.current;
+    const blur = blurRef.current;
+    if (!card || !dim) return;
 
-  const cardStyle = useMemo<CSSProperties>(() => {
-    const baseStyle: CSSProperties = {
-      left: targetCenter.x,
-      top: targetCenter.y,
-      opacity: cardOpacity,
-      transform: "translate(-50%, -50%)",
+    const morphRect = morphSource?.rect;
+    const fromX = morphRect ? morphRect.left + morphRect.width / 2 : 0;
+    const fromY = morphRect ? morphRect.top + morphRect.height / 2 : 0;
+    const fromScaleX = morphRect && targetWidth ? morphRect.width / targetWidth : 1;
+    const fromScaleY = morphRect && targetHeight ? morphRect.height / targetHeight : 1;
+    const nodeFor = (state: ReturnType<typeof useOrbStore.getState>) =>
+      displayProjectId && !isMobile ? state.nodeProjections[displayProjectId] : undefined;
+    let lastStrength: number | undefined;
+
+    const draw = (state: ReturnType<typeof useOrbStore.getState>) => {
+      const strength = clamp01(state.focusStrength);
+      const { orbCenterProjection } = state;
+      const center = !selectedProjectId && activeExit && orbCenterProjection
+        ? {
+            x: activeExit.startCenter.x + orbCenterProjection.x - activeExit.startOrbCenter.x,
+            y: activeExit.startCenter.y + orbCenterProjection.y - activeExit.startOrbCenter.y,
+          }
+        : (selectedProjectId ? null : frozenCenter) ?? getPanelCenter(nodeFor(state));
+
+      const morphProgress = morphRect ? smoothstep(strength) : 1;
+      const x = morphRect ? lerp(fromX, center.x, morphProgress) : center.x;
+      const y = morphRect ? lerp(fromY, center.y, morphProgress) : center.y;
+      const scaleX = lerp(fromScaleX, 1, morphProgress);
+      const scaleY = lerp(fromScaleY, 1, morphProgress);
+
+      card.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scaleX}, ${scaleY})`;
+      if (strength === lastStrength) return;
+      lastStrength = strength;
+
+      dim.style.opacity = String(strength);
+      if (blur) {
+        blur.style.opacity = String(Math.pow(strength, 0.8));
+        blur.style.visibility = strength > 0 ? "visible" : "hidden";
+      }
+      card.style.opacity = selectedProjectId ? "1" : String(Math.pow(strength, 1.15));
+      card.style.setProperty("--panel-face-opacity", String(isPanelVisible ? smoothstep(strength) : 0));
+
+      if (!displayProjectId) return;
+
+      const glowStrength = morphRect ? 1 - morphProgress : 0;
+      card.style.borderRadius = `${lerp(morphRect ? targetHeight / 2 : 24, 24, morphProgress)}px`;
+      card.style.borderColor = mixRgba(
+        { ...accent, a: 0.7 },
+        { r: 255, g: 255, b: 255, a: 0.16 },
+        morphProgress
+      );
+      card.style.backgroundColor = mixRgba(
+        { r: 22, g: 26, b: 34, a: 0.85 },
+        { ...accent, a: 0.18 },
+        morphProgress
+      );
+      card.style.boxShadow = `0 0 0 1px rgba(${accentCss},${0.45 * glowStrength}), 0 0 30px rgba(${accentCss},${0.18 * glowStrength}), 0 20px 80px rgba(0,0,0,0.35)`;
+      card.style.outline = `1px solid rgba(${accentCss},0.32)`;
     };
-    if (isPanelVisible) {
-      baseStyle.display = "flex";
-      baseStyle.flexDirection = "column";
-      baseStyle.maxHeight = "min(76dvh, 42rem)";
-    }
 
-    if (!displayProjectId || !viewportWidth || !viewportHeight) {
-      return baseStyle;
-    }
+    // React tracks interaction thresholds. Draw continuous motion from the store.
+    draw(useOrbStore.getState());
+    return useOrbStore.subscribe((state, previous) => {
+      if (state.selectedProjectId !== selectedProjectId) return;
 
-    const estimatedWidth = isMobile
-      ? Math.min(360, viewportWidth * 0.86)
-      : Math.min(760, viewportWidth * 0.86);
-    const estimatedHeight = Math.min(isMobile ? 600 : 520, Math.max(320, viewportHeight * 0.76));
-    const targetWidth = Math.min(panelSize.width || estimatedWidth, estimatedWidth);
-    const targetHeight = Math.min(
-      panelSize.height || estimatedHeight,
-      Math.min(672, viewportHeight * 0.76)
-    );
+      if (state.focusStrength !== previous.focusStrength) {
+        draw(state);
+        return;
+      }
+      if (!selectedProjectId && state.focusStrength <= 0) return;
 
-    let scaleX0 = 1;
-    let scaleY0 = 1;
-    let deltaX0 = 0;
-    let deltaY0 = 0;
+      if (!selectedProjectId && activeExit && state.orbCenterProjection) {
+        if (state.orbCenterProjection !== previous.orbCenterProjection) draw(state);
+        return;
+      }
+      if (!selectedProjectId && frozenCenter) return;
 
-    if (morphSource && targetWidth && targetHeight) {
-      scaleX0 = morphSource.rect.width / targetWidth;
-      scaleY0 = morphSource.rect.height / targetHeight;
-
-      const fromCenterX = morphSource.rect.left + morphSource.rect.width / 2;
-      const fromCenterY = morphSource.rect.top + morphSource.rect.height / 2;
-      deltaX0 = fromCenterX - targetCenter.x;
-      deltaY0 = fromCenterY - targetCenter.y;
-    }
-
-    const inv = 1 - morphProgress;
-    const scaleX = lerp(scaleX0, 1, morphProgress);
-    const scaleY = lerp(scaleY0, 1, morphProgress);
-    const deltaX = deltaX0 * inv;
-    const deltaY = deltaY0 * inv;
-
-    const radiusEnd = 24;
-    const radiusStart = morphSource ? targetHeight / 2 : radiusEnd;
-    const radius = lerp(radiusStart, radiusEnd, morphProgress);
-
-    const glowStrength = morphSource ? 1 - morphProgress : 0;
-    const borderColor = mixRgba(
-      { ...accent, a: 0.7 },
-      { r: 255, g: 255, b: 255, a: 0.16 },
-      morphProgress
-    );
-    const backgroundColor = mixRgba(
-      { r: 22, g: 26, b: 34, a: 0.85 },
-      { ...accent, a: 0.18 },
-      morphProgress
-    );
-
-    return {
-      ...baseStyle,
-      transform: `translate(-50%, -50%) translate(${deltaX}px, ${deltaY}px) scale(${scaleX}, ${scaleY})`,
-      borderRadius: `${radius}px`,
-      borderColor,
-      backgroundColor,
-      boxShadow: `0 0 0 1px rgba(${accentCss},${0.45 * glowStrength}), 0 0 30px rgba(${accentCss},${0.18 * glowStrength}), 0 20px 80px rgba(0,0,0,0.35)`,
-      outline: `1px solid rgba(${accentCss},0.32)`,
-      outlineOffset: 3,
-      transformOrigin: "center",
-      willChange: "transform, opacity",
-    };
+      const node = nodeFor(state);
+      const previousNode = nodeFor(previous);
+      if (node?.x !== previousNode?.x || node?.y !== previousNode?.y) draw(state);
+    });
   }, [
     accent,
     accentCss,
-    cardOpacity,
+    activeExit,
     displayProjectId,
-    isPanelVisible,
+    frozenCenter,
+    getPanelCenter,
     isMobile,
-    morphProgress,
+    isPanelVisible,
     morphSource,
-    panelSize.height,
-    panelSize.width,
-    targetCenter.x,
-    targetCenter.y,
-    viewportHeight,
-    viewportWidth,
+    selectedProjectId,
+    targetHeight,
+    targetWidth,
   ]);
 
-  const overlayStyle = useMemo<CSSProperties>(() => {
-    const blurStrength = isMobile ? 0 : Math.pow(normalizedStrength, 0.8);
-    const blurValue = blurStrength * 12;
-
-    return {
-      backgroundColor: `rgba(0, 0, 0, ${0.45 * normalizedStrength})`,
-      backdropFilter: blurValue > 0 ? `blur(${blurValue}px)` : undefined,
-    };
-  }, [isMobile, normalizedStrength]);
+  const getCurrentPanelCenter = () =>
+    getPanelCenter(displayProjectId ? useOrbStore.getState().nodeProjections[displayProjectId] : undefined);
 
   const closePanel = () => {
     setProjectExitMotion(null);
-    setFrozenCenter(computedCenter);
+    setFrozenCenter(getCurrentPanelCenter());
     if (selectedProjectId) setHomeReturnFocusId(selectedProjectId);
     selectProject(null);
   };
@@ -357,10 +332,11 @@ export default function ProjectUI() {
     if (!displayProject) return;
 
     const currentOrbCenter = useOrbStore.getState().orbCenterProjection;
+    const currentCenter = getCurrentPanelCenter();
     setProjectExitMotion({
       projectId: displayProject.id,
-      startCenter: computedCenter,
-      startOrbCenter: currentOrbCenter ?? computedCenter,
+      startCenter: currentCenter,
+      startOrbCenter: currentOrbCenter ?? currentCenter,
     });
     setFrozenCenter(null);
     useOrbStore.getState().setHomeScrollY(window.scrollY);
@@ -379,17 +355,28 @@ export default function ProjectUI() {
   return (
     <>
       <div
+        aria-hidden="true"
         className={`fixed inset-0 z-40 ${
           isBlocking ? "pointer-events-auto" : "pointer-events-none"
         }`}
-        style={overlayStyle}
         onClick={() => {
           if (!selectedProjectId) {
             return;
           }
           closePanel();
         }}
-      />
+      >
+        {!isMobile ? (
+          <div
+            ref={blurRef}
+            className="pointer-events-none invisible absolute inset-0 opacity-0 backdrop-blur-[12px]"
+          />
+        ) : null}
+        <div
+          ref={dimRef}
+          className="pointer-events-none absolute inset-0 bg-black/[0.45] opacity-0"
+        />
+      </div>
       <div
         ref={cardRef}
         inert={!isInteractive || !selectedProjectId}
@@ -417,14 +404,13 @@ export default function ProjectUI() {
             first.focus();
           }
         }}
-        className={`fixed z-50 w-[min(760px,calc(100vw-2rem))] overflow-hidden border backdrop-blur-xl ${
+        className={`fixed left-0 top-0 z-50 w-[min(760px,calc(100vw-2rem))] overflow-hidden border opacity-0 outline-offset-[3px] backdrop-blur-xl ${
           isInteractive ? "pointer-events-auto" : "pointer-events-none"
-        }`}
-        style={cardStyle}
+        } ${isPanelVisible ? "flex max-h-[min(76dvh,42rem)] flex-col" : ""}`}
       >
         <div
           className="absolute inset-0 flex items-center justify-between px-4"
-          style={{ opacity: tagFaceOpacity }}
+          style={{ opacity: "calc(1 - var(--panel-face-opacity, 0))" }}
         >
           <span className="flex items-center gap-3 text-[11px] uppercase tracking-[0.32em] text-white">
             <span
@@ -450,7 +436,7 @@ export default function ProjectUI() {
           />
         </div>
         {isPanelVisible ? (
-          <header className="relative z-20 flex items-start justify-between gap-4 px-5 pt-5 sm:px-7 sm:pt-7" style={{ opacity: panelFaceOpacity }}>
+          <header className="relative z-20 flex items-start justify-between gap-4 px-5 pt-5 sm:px-7 sm:pt-7" style={{ opacity: "var(--panel-face-opacity, 0)" }}>
             <div className="min-w-0">
               <p className="text-xs uppercase tracking-[0.24em] text-white/55">
                 {displayProject?.detail?.category ?? "Project"}
@@ -472,7 +458,7 @@ export default function ProjectUI() {
         <div
           className={`relative grid max-h-[min(76dvh,42rem)] gap-6 overflow-y-auto p-5 sm:p-7 md:grid-cols-2 md:items-center ${isPanelVisible ? "pt-3 sm:pt-4" : ""}`}
           style={{
-            opacity: panelFaceOpacity,
+            opacity: "var(--panel-face-opacity, 0)",
             maxHeight: isPanelVisible ? "none" : undefined,
             flex: isPanelVisible ? "1 1 auto" : undefined,
             minHeight: isPanelVisible ? 0 : undefined,

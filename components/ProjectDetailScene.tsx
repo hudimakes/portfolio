@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { gsap } from "gsap";
 import SoundLink from "@/components/SoundLink";
 import ProjectGallery from "@/components/ProjectGallery";
@@ -19,6 +20,7 @@ type Project = (typeof projects)[number];
 export default function ProjectDetailScene() {
   const pathname = usePathname() ?? "/";
   const prefersReducedMotion = usePrefersReducedMotion();
+  const panelRef = useRef<HTMLElement | null>(null);
   const [routeTransition, setRouteTransition] = useState({
     pathname,
     exitingProjectId: null as string | null,
@@ -38,6 +40,16 @@ export default function ProjectDetailScene() {
     enteringProjectId = nextProject?.id ?? null;
     setRouteTransition({ pathname, exitingProjectId, enteringProjectId });
   }
+
+  useLayoutEffect(() => {
+    if (pathname !== "/" || !exitingProjectId) return;
+
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || panelRef.current?.contains(focused)) {
+      // The project tag can take focus once it becomes available again.
+      document.getElementById("orb-scroll")?.focus({ preventScroll: true });
+    }
+  }, [exitingProjectId, pathname]);
 
   useEffect(() => {
     if (pathname !== "/" || !exitingProjectId) return;
@@ -64,6 +76,7 @@ export default function ProjectDetailScene() {
   return (
     <ProjectDetailPanel
       key={project.id}
+      panelRef={panelRef}
       project={project}
       isExiting={!activeProject && Boolean(exitingProjectId)}
       isEntering={activeProject === project && enteringProjectId === project.id}
@@ -73,11 +86,13 @@ export default function ProjectDetailScene() {
 }
 
 function ProjectDetailPanel({
+  panelRef,
   project,
   isExiting,
   isEntering,
   prefersReducedMotion,
 }: {
+  panelRef: RefObject<HTMLElement | null>;
   project: Project;
   isExiting: boolean;
   isEntering: boolean;
@@ -127,7 +142,7 @@ function ProjectDetailPanel({
 
   return (
     <main
-      aria-hidden={isExiting || undefined}
+      ref={panelRef}
       inert={isExiting}
       className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center overflow-hidden p-3 text-white sm:p-5 lg:p-6"
     >

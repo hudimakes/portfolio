@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import SoundLink from "@/components/SoundLink";
 import { useOrbStore } from "@/lib/useOrbStore";
@@ -16,6 +16,7 @@ export default function AboutPanel() {
   const isClosing = useOrbStore((state) => state.isAboutClosing);
   const setAboutClosing = useOrbStore((state) => state.setAboutClosing);
   const closeTimer = useRef<number | null>(null);
+  const [hasEntered, setHasEntered] = useState(false);
 
   useEffect(() => () => {
     if (closeTimer.current === null) return;
@@ -40,7 +41,16 @@ export default function AboutPanel() {
   };
 
   return (
-    <article data-closing={isClosing || undefined} inert={isClosing} className={`${styles.panel} pointer-events-auto w-full max-w-xl p-6 sm:p-9 lg:p-12`}>
+    <article
+      data-closing={isClosing || undefined}
+      data-entered={hasEntered || undefined}
+      inert={isClosing}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) setHasEntered(true);
+      }}
+      onFocus={() => setHasEntered(true)}
+      className={`${styles.panel} pointer-events-auto w-full max-w-xl p-6 sm:p-9 lg:p-12`}
+    >
       <h1 className="text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl xl:text-6xl">
         I&apos;m Ian Hudicourt.
       </h1>
