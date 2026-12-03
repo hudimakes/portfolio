@@ -143,7 +143,7 @@ export default function HeroOverlay({
             </p>
           </div>
           <div ref={aboutSlotRef} className="mt-4 h-11 md:mt-5">
-            <div ref={aboutPositionRef} className="inline-flex">
+            <div ref={aboutPositionRef} data-about-link className="inline-flex">
               <SoundLink
                 href="/about"
                 onNavigate={() => useOrbStore.getState().setHomeScrollY(window.scrollY)}
