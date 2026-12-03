@@ -12,6 +12,8 @@ type UseOrbDragOptions = {
   clampX?: readonly [number, number];
 };
 
+const DEFAULT_CLAMP_X = [-1.25, 1.25] as const;
+
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
@@ -19,18 +21,14 @@ function clamp(value: number, min: number, max: number) {
 export function useOrbDrag({
   groupRef,
   sensitivity = 0.0055,
-  clampX = [-1.25, 1.25],
+  clampX = DEFAULT_CLAMP_X,
 }: UseOrbDragOptions) {
-  const { gl } = useThree();
-  const focusStrength = useOrbStore((state) => state.focusStrength);
-  const isLocked = focusStrength > 0.05;
+  const element = useThree((state) => state.gl.domElement);
+  const isLocked = useOrbStore((state) => Boolean(state.selectedProjectId) || state.focusStrength > 0.05);
   const isDraggingRef = useRef(false);
   const lastPointerRef = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
-    const element = gl.domElement;
-    if (!element) return;
-
     const stopDragging = () => {
       isDraggingRef.current = false;
     };
@@ -90,5 +88,7 @@ export function useOrbDrag({
       element.removeEventListener("pointercancel", handlePointerUp);
       element.removeEventListener("lostpointercapture", stopDragging);
     };
-  }, [clampX, gl.domElement, groupRef, isLocked, sensitivity]);
+  }, [clampX, element, groupRef, isLocked, sensitivity]);
+
+  return isDraggingRef;
 }

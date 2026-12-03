@@ -15,6 +15,7 @@ import ProjectMarker from "@/components/ProjectMarker";
 import { projects } from "@/data/projects";
 import { useOrbDrag } from "@/lib/useOrbDrag";
 import { useOrbFocus } from "@/lib/useOrbFocus";
+import { useOrbIdleRotation } from "@/lib/useOrbIdleRotation";
 import { useOrbNodeProjections } from "@/lib/useOrbNodeProjections";
 import { useOrbStore } from "@/lib/useOrbStore";
 import { useOrbTimeline } from "@/lib/useOrbTimeline";
@@ -112,6 +113,7 @@ function OrbRotationAudio({
 
 function SceneContents({ isAbout, onRotationSpeed }: SceneContentsProps) {
   const scrollGroupRef = useRef<Group | null>(null);
+  const idleGroupRef = useRef<Group | null>(null);
   const dragGroupRef = useRef<Group | null>(null);
   const focusGroupRef = useRef<Group | null>(null);
   const { size, camera } = useThree();
@@ -124,22 +126,29 @@ function SceneContents({ isAbout, onRotationSpeed }: SceneContentsProps) {
     rotationStartSectionId: "intro",
     enabled: !isAbout,
   });
-  useOrbDrag({ groupRef: dragGroupRef });
+  const isDragging = useOrbDrag({ groupRef: dragGroupRef });
+  useOrbIdleRotation({
+    groupRef: idleGroupRef,
+    isDragging,
+    enabled: !isAbout && !prefersReducedMotion,
+  });
   useOrbFocus({ focusRef: focusGroupRef, camera, isMobile, projects, enabled: !isAbout });
   useOrbNodeProjections({ worldRef: focusGroupRef, projects });
 
   return (
     <group ref={scrollGroupRef}>
       <AboutCamera isAbout={isAbout} isClosing={isAboutClosing} reducedMotion={prefersReducedMotion} />
-      <group ref={dragGroupRef}>
-        <group ref={focusGroupRef}>
-          <Orb />
-          {onRotationSpeed && !prefersReducedMotion && (
-            <OrbRotationAudio groupRef={focusGroupRef} onRotationSpeed={onRotationSpeed} />
-          )}
-          {!isAbout && projects.map((project) => (
-            <ProjectMarker key={project.id} project={project} />
-          ))}
+      <group ref={idleGroupRef}>
+        <group ref={dragGroupRef}>
+          <group ref={focusGroupRef}>
+            <Orb />
+            {onRotationSpeed && !prefersReducedMotion && (
+              <OrbRotationAudio groupRef={focusGroupRef} onRotationSpeed={onRotationSpeed} />
+            )}
+            {!isAbout && projects.map((project) => (
+              <ProjectMarker key={project.id} project={project} />
+            ))}
+          </group>
         </group>
       </group>
     </group>
@@ -179,13 +188,11 @@ export default function OrbScene() {
     previousPathname.current = pathname;
     if (!scene || (!enteredFromHome && !returnedToHome)) return;
 
+    if (prefersReducedMotion) return;
+
     scene.setAttribute("data-about-turn", "");
     if (returnedToHome) scene.setAttribute("data-orb-return", "");
-    if (prefersReducedMotion) {
-      scene.removeAttribute("data-about-turn");
-      scene.removeAttribute("data-orb-return");
-      return;
-    }
+    if (isAbout && enteredFromHome) scene.setAttribute("data-about-enter", "");
     const finishTurn = window.setTimeout(
       () => scene.removeAttribute("data-about-turn"),
       returnedToHome ? ORB_RETURN_FADE_DELAY_MS : ABOUT_TURN_SECONDS * 1000
@@ -200,9 +207,10 @@ export default function OrbScene() {
       window.clearTimeout(finishTurn);
       if (finishReturnFade !== null) window.clearTimeout(finishReturnFade);
       scene.removeAttribute("data-about-turn");
+      scene.removeAttribute("data-about-enter");
       scene.removeAttribute("data-orb-return");
     };
-  }, [isImmersivePage, pathname, prefersReducedMotion]);
+  }, [isAbout, isImmersivePage, pathname, prefersReducedMotion]);
 
   useEffect(() => {
     if (!isImmersivePage) return;

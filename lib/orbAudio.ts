@@ -1,5 +1,11 @@
 const MUSIC_VOLUME = 0.52;
 const MUSIC_URL = "/audio/night-orbit-loop.wav";
+const ORB_SOUND_ATTENUATION = 10 ** (-3 / 20);
+const HUM_ATTENUATION = ORB_SOUND_ATTENUATION ** 2;
+const CONFIRM_ATTENUATION = ORB_SOUND_ATTENUATION;
+const MOVEMENT_RELEASE_SECONDS = 0.28;
+const ORB_SOUND_BOOST = 10 ** (2 / 20);
+const MOVEMENT_EXTRA_BOOST = 10 ** (1 / 20);
 
 export function createOrbAudio() {
   const context = new AudioContext();
@@ -62,7 +68,7 @@ export function createOrbAudio() {
   airFilter.Q.value = 0.5;
 
   const airLevel = context.createGain();
-  airLevel.gain.value = 0.05;
+  airLevel.gain.value = 0.05 * ORB_SOUND_ATTENUATION;
   air.connect(airFilter).connect(airLevel).connect(output);
   air.start();
 
@@ -81,11 +87,11 @@ export function createOrbAudio() {
 
   const humFilter = context.createBiquadFilter();
   humFilter.type = "lowpass";
-  humFilter.frequency.value = 210;
+  humFilter.frequency.value = 180;
   humFilter.Q.value = 0.55;
 
   const humLevel = context.createGain();
-  humLevel.gain.value = 0.023;
+  humLevel.gain.value = 0.023 * HUM_ATTENUATION * ORB_SOUND_BOOST;
   hum.connect(humFilter);
   overtoneLevel.connect(humFilter);
   humFilter.connect(humLevel).connect(output);
@@ -154,19 +160,34 @@ export function createOrbAudio() {
       const movement = Math.round(Math.sqrt(speed) * 32) / 32;
       if (movement === lastMovement) return;
 
-      const glide = movement > lastMovement ? 0.035 : 0.11;
+      const glide =
+        movement === 0
+          ? MOVEMENT_RELEASE_SECONDS
+          : movement > lastMovement
+            ? 0.035
+            : 0.11;
       lastMovement = movement;
       const time = context.currentTime;
       hum.detune.setTargetAtTime(80 * movement, time, glide);
       humOvertone.detune.setTargetAtTime(8 + 100 * movement, time, glide);
       movementFilter.frequency.setTargetAtTime(145 + 260 * movement, time, glide);
-      movementLevel.gain.setTargetAtTime(0.085 * movement, time, movement === 0 ? 0.195 : glide);
+      movementLevel.gain.setTargetAtTime(
+        0.085 * ORB_SOUND_ATTENUATION * ORB_SOUND_BOOST * MOVEMENT_EXTRA_BOOST * movement,
+        time,
+        glide
+      );
     },
     playHover() {
       playChime([[261.63, 0.03], [392, 0.024]], 0.43);
     },
     playConfirm() {
-      playChime([[523.25, 0.045], [783.99, 0.035]], 0.29);
+      playChime(
+        [
+          [523.25, 0.045 * CONFIRM_ATTENUATION],
+          [783.99, 0.035 * CONFIRM_ATTENUATION],
+        ],
+        0.29
+      );
     },
     playClose() {
       playChime([[293.66, 0.018], [196, 0.012]], 0.39, 0.16);

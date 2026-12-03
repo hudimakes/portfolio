@@ -85,7 +85,36 @@ export const useOrbStore = create<OrbState>((set) => ({
   setRevealProgress: (revealProgress) => set({ revealProgress }),
   setTagMorph: (tagMorph) => set({ tagMorph }),
   setNodeProjections: (nodeProjections, orbCenterProjection) =>
-    set({ nodeProjections, orbCenterProjection }),
+    set((state) => {
+      const previousProjections = state.nodeProjections;
+      const previousIds = Object.keys(previousProjections);
+      const nextIds = Object.keys(nodeProjections);
+      const sameProjections =
+        previousIds.length === nextIds.length &&
+        nextIds.every((id) => {
+          const previous = previousProjections[id];
+          const next = nodeProjections[id];
+          return (
+            previous &&
+            previous.x === next.x &&
+            previous.y === next.y &&
+            previous.depth === next.depth &&
+            previous.isBehind === next.isBehind
+          );
+        });
+      const previousCenter = state.orbCenterProjection;
+      const sameCenter =
+        previousCenter &&
+        previousCenter.x === orbCenterProjection.x &&
+        previousCenter.y === orbCenterProjection.y;
+
+      if (sameProjections && sameCenter) return state;
+
+      return {
+        ...(sameProjections ? {} : { nodeProjections }),
+        ...(sameCenter ? {} : { orbCenterProjection }),
+      };
+    }),
   setCanvasSize: (canvasSize) => set({ canvasSize }),
   setAboutClosing: (isAboutClosing) => set({ isAboutClosing }),
   setHomeScrollY: (homeScrollY) => set({ homeScrollY }),
