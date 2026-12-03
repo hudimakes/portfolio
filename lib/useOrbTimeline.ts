@@ -15,10 +15,11 @@ type UseOrbTimelineOptions = {
   scrollRootSelector?: string;
   turns?: number;
   rotationStartSectionId?: string;
+  enabled?: boolean;
 };
 
 const defaultRotation: Rotation = { x: 0, y: 0, z: 0 };
-const DEFAULT_TURNS = 1.25;
+const DEFAULT_TURNS = 1;
 const FALLBACK_START_RATIO = 0.8;
 
 function clamp01(value: number) {
@@ -30,15 +31,17 @@ export function useOrbTimeline({
   scrollRootSelector = "#orb-scroll",
   turns = DEFAULT_TURNS,
   rotationStartSectionId,
+  enabled = true,
 }: UseOrbTimelineOptions) {
   const scrollTriggerRef = useRef<ScrollTrigger | null>(null);
+  const hasInitialized = useRef(false);
   const prefersReducedMotion = usePrefersReducedMotion();
   const focusStrength = useOrbStore((state) => state.focusStrength);
   const isLocked = focusStrength > 0.05;
 
   useEffect(() => {
     const group = groupRef.current;
-    if (!group) {
+    if (!group || !enabled) {
       return;
     }
 
@@ -46,9 +49,9 @@ export function useOrbTimeline({
     scrollTriggerRef.current = null;
 
     gsap.registerPlugin(ScrollTrigger);
-    gsap.set(group.rotation, defaultRotation);
 
     if (prefersReducedMotion) {
+      gsap.set(group.rotation, defaultRotation);
       return;
     }
 
@@ -70,39 +73,46 @@ export function useOrbTimeline({
     };
 
     const setRotationY = gsap.quickTo(group.rotation, "y", {
-      duration: 0.6,
+      duration: 0.35,
       ease: "power2.out",
     });
-    let didSyncRotation = false;
+    let didSyncRotation = hasInitialized.current;
+    hasInitialized.current = true;
+
+    const syncRotation = (trigger: ScrollTrigger) => {
+      const startScroll = trigger.start + getStartDistance();
+      const distance = Math.max(1, trigger.end - startScroll);
+      const progress = clamp01((trigger.scroll() - startScroll) / distance);
+      // Follow increasing project longitudes in their display order.
+      const targetRotation = -progress * turns * Math.PI * 2;
+
+      if (!didSyncRotation) {
+        didSyncRotation = true;
+        group.rotation.y = targetRotation;
+        return;
+      }
+
+      setRotationY(targetRotation);
+    };
 
     const scrollTrigger = ScrollTrigger.create({
       trigger: triggerElement,
       start: "top top",
       end: "bottom bottom",
-      onUpdate: (self) => {
-        const startScroll = self.start + getStartDistance();
-        const endScroll = self.end;
-        const denominator = Math.max(1, endScroll - startScroll);
-        const progress = clamp01((self.scroll() - startScroll) / denominator);
-        const targetRotation = progress * turns * Math.PI * 2;
-
-        if (!didSyncRotation) {
-          didSyncRotation = true;
-          group.rotation.y = targetRotation;
-          return;
-        }
-
-        setRotationY(targetRotation);
-      },
+      onUpdate: syncRotation,
+      onRefresh: syncRotation,
     });
 
     scrollTriggerRef.current = scrollTrigger;
-    scrollTrigger.update();
+    syncRotation(scrollTrigger);
 
     return () => {
       scrollTrigger.kill();
+      setRotationY.tween.kill();
+      scrollTriggerRef.current = null;
     };
   }, [
+    enabled,
     groupRef,
     prefersReducedMotion,
     rotationStartSectionId,

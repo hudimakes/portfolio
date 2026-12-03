@@ -1,13 +1,21 @@
 "use client";
 
 import Image from "next/image";
-import type { CSSProperties } from "react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ComponentProps, CSSProperties } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { getSoundHoverHandlers, OrbSoundContext } from "@/components/OrbAudio";
+import SoundLink from "@/components/SoundLink";
 import { projects } from "@/data/projects";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { useOrbStore } from "@/lib/useOrbStore";
 
 type Size = { width: number; height: number };
+type Point = { x: number; y: number };
+type ProjectExitMotion = {
+  projectId: string;
+  startCenter: Point;
+  startOrbCenter: Point;
+};
 
 type Rgba = { r: number; g: number; b: number; a: number };
 
@@ -61,14 +69,17 @@ function hexToRgb(hex: string | null | undefined): { r: number; g: number; b: nu
 const defaultAccent: Rgba = { r: 127, g: 232, b: 255, a: 1 };
 
 export default function ProjectUI() {
+  const playCue = useContext(OrbSoundContext)?.playCue;
   const selectedProjectId = useOrbStore((state) => state.selectedProjectId);
   const lastSelectedProjectId = useOrbStore(
     (state) => state.lastSelectedProjectId
   );
   const focusStrength = useOrbStore((state) => state.focusStrength);
   const selectProject = useOrbStore((state) => state.selectProject);
+  const orbCenterProjection = useOrbStore((state) => state.orbCenterProjection);
   const tagMorph = useOrbStore((state) => state.tagMorph);
   const canvasSize = useOrbStore((state) => state.canvasSize);
+  const setHomeReturnFocusId = useOrbStore((state) => state.setHomeReturnFocusId);
   const isMobile = useIsMobile();
 
   const displayProjectId = selectedProjectId ?? lastSelectedProjectId;
@@ -83,10 +94,14 @@ export default function ProjectUI() {
   const normalizedStrength = clamp01(focusStrength);
   const panelOpacity = Math.pow(normalizedStrength, 1.15);
   const isBlocking = normalizedStrength > 0.05;
+  const isPanelVisible = Boolean(
+    displayProjectId && (selectedProjectId || normalizedStrength > 0.05)
+  );
   const isInteractive = normalizedStrength > 0.55;
 
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [frozenCenter, setFrozenCenter] = useState<{ x: number; y: number } | null>(null);
+  const [projectExitMotion, setProjectExitMotion] = useState<ProjectExitMotion | null>(null);
   const [panelSize, setPanelSize] = useState<Size>({ width: 0, height: 0 });
   const [clientViewport, setClientViewport] = useState<Size | null>(null);
 
@@ -115,21 +130,28 @@ export default function ProjectUI() {
     const card = cardRef.current;
     if (!card) return;
 
-    const nextWidth = card.offsetWidth;
-    const nextHeight = card.offsetHeight;
-    if (!nextWidth || !nextHeight) return;
+    const measure = () => {
+      const nextWidth = card.offsetWidth;
+      const nextHeight = card.offsetHeight;
+      if (!nextWidth || !nextHeight) return;
 
-    setPanelSize((previous) => {
-      if (
-        Math.abs(previous.width - nextWidth) < 1 &&
-        Math.abs(previous.height - nextHeight) < 1
-      ) {
-        return previous;
-      }
+      setPanelSize((previous) => {
+        if (
+          Math.abs(previous.width - nextWidth) < 1 &&
+          Math.abs(previous.height - nextHeight) < 1
+        ) {
+          return previous;
+        }
 
-      return { width: nextWidth, height: nextHeight };
-    });
-  }, [displayProjectId, isMobile]);
+        return { width: nextWidth, height: nextHeight };
+      });
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [displayProjectId, isInteractive, isMobile]);
 
   const viewportWidth = canvasSize?.width ?? clientViewport?.width ?? 0;
   const viewportHeight = canvasSize?.height ?? clientViewport?.height ?? 0;
@@ -141,8 +163,15 @@ export default function ProjectUI() {
       return { x: 0, y: 0 };
     }
 
-    if (!displayProjectId || isMobile) {
+    if (!displayProjectId) {
       return { x: viewportCenterX, y: viewportCenterY };
+    }
+
+    if (isMobile) {
+      return {
+        x: viewportCenterX,
+        y: viewportHeight - Math.min(672, viewportHeight * 0.76) / 2 - 12,
+      };
     }
 
     const baseX = nodeProjection?.x ?? viewportCenterX;
@@ -166,10 +195,13 @@ export default function ProjectUI() {
     x += fineOffset.x * fineOffsetFactor;
     y += fineOffset.y * fineOffsetFactor;
 
-    const estimatedWidth = Math.min(360, viewportWidth * 0.86);
-    const estimatedHeight = Math.min(460, Math.max(260, viewportHeight * 0.65));
-    const targetWidth = panelSize.width || estimatedWidth;
-    const targetHeight = panelSize.height || estimatedHeight;
+    const estimatedWidth = isMobile
+      ? Math.min(360, viewportWidth * 0.86)
+      : Math.min(760, viewportWidth * 0.86);
+    const estimatedHeight = Math.min(isMobile ? 600 : 520, Math.max(320, viewportHeight * 0.76));
+    const targetWidth = Math.min(panelSize.width || estimatedWidth, estimatedWidth);
+    const maxPanelHeight = Math.min(672, viewportHeight * 0.76);
+    const targetHeight = Math.min(panelSize.height || estimatedHeight, maxPanelHeight);
     const safeMargin = 16;
     const halfWidth = targetWidth / 2;
     const halfHeight = targetHeight / 2;
@@ -193,12 +225,19 @@ export default function ProjectUI() {
     viewportWidth,
   ]);
 
-  const targetCenter = selectedProjectId ? computedCenter : frozenCenter ?? computedCenter;
+  const targetCenter = selectedProjectId
+    ? computedCenter
+    : projectExitMotion?.projectId === displayProjectId && orbCenterProjection
+      ? {
+          x: projectExitMotion.startCenter.x + orbCenterProjection.x - projectExitMotion.startOrbCenter.x,
+          y: projectExitMotion.startCenter.y + orbCenterProjection.y - projectExitMotion.startOrbCenter.y,
+        }
+      : frozenCenter ?? computedCenter;
 
   const morphSource =
     selectedProjectId && tagMorph?.projectId === selectedProjectId ? tagMorph : null;
   const morphProgress = morphSource ? smoothstep(normalizedStrength) : 1;
-  const faceProgress = selectedProjectId ? smoothstep(normalizedStrength) : 1;
+  const faceProgress = isPanelVisible ? smoothstep(normalizedStrength) : 0;
   const tagFaceOpacity = 1 - faceProgress;
   const panelFaceOpacity = faceProgress;
 
@@ -211,15 +250,25 @@ export default function ProjectUI() {
       opacity: cardOpacity,
       transform: "translate(-50%, -50%)",
     };
+    if (isPanelVisible) {
+      baseStyle.display = "flex";
+      baseStyle.flexDirection = "column";
+      baseStyle.maxHeight = "min(76dvh, 42rem)";
+    }
 
     if (!displayProjectId || !viewportWidth || !viewportHeight) {
       return baseStyle;
     }
 
-    const estimatedWidth = Math.min(360, viewportWidth * 0.86);
-    const estimatedHeight = Math.min(460, Math.max(260, viewportHeight * 0.65));
-    const targetWidth = panelSize.width || estimatedWidth;
-    const targetHeight = panelSize.height || estimatedHeight;
+    const estimatedWidth = isMobile
+      ? Math.min(360, viewportWidth * 0.86)
+      : Math.min(760, viewportWidth * 0.86);
+    const estimatedHeight = Math.min(isMobile ? 600 : 520, Math.max(320, viewportHeight * 0.76));
+    const targetWidth = Math.min(panelSize.width || estimatedWidth, estimatedWidth);
+    const targetHeight = Math.min(
+      panelSize.height || estimatedHeight,
+      Math.min(672, viewportHeight * 0.76)
+    );
 
     let scaleX0 = 1;
     let scaleY0 = 1;
@@ -275,6 +324,8 @@ export default function ProjectUI() {
     accentCss,
     cardOpacity,
     displayProjectId,
+    isPanelVisible,
+    isMobile,
     morphProgress,
     morphSource,
     panelSize.height,
@@ -296,9 +347,34 @@ export default function ProjectUI() {
   }, [isMobile, normalizedStrength]);
 
   const closePanel = () => {
+    setProjectExitMotion(null);
     setFrozenCenter(computedCenter);
+    if (selectedProjectId) setHomeReturnFocusId(selectedProjectId);
     selectProject(null);
   };
+
+  const handleViewProject: NonNullable<ComponentProps<typeof SoundLink>["onNavigate"]> = () => {
+    if (!displayProject) return;
+
+    const currentOrbCenter = useOrbStore.getState().orbCenterProjection;
+    setProjectExitMotion({
+      projectId: displayProject.id,
+      startCenter: computedCenter,
+      startOrbCenter: currentOrbCenter ?? computedCenter,
+    });
+    setFrozenCenter(null);
+    useOrbStore.getState().setHomeScrollY(window.scrollY);
+    setHomeReturnFocusId(displayProject.id);
+    selectProject(null);
+  };
+
+  useEffect(() => {
+    if (!selectedProjectId || !isInteractive) return;
+    const frame = window.requestAnimationFrame(() => {
+      cardRef.current?.querySelector<HTMLElement>("button[aria-label='Close project panel']")?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isInteractive, selectedProjectId]);
 
   return (
     <>
@@ -316,7 +392,32 @@ export default function ProjectUI() {
       />
       <div
         ref={cardRef}
-        className={`fixed z-50 w-[min(360px,86vw)] overflow-hidden border backdrop-blur-xl ${
+        inert={!isInteractive || !selectedProjectId}
+        role={selectedProjectId ? "dialog" : undefined}
+        aria-modal={selectedProjectId ? true : undefined}
+        aria-labelledby={selectedProjectId ? "project-preview-title" : undefined}
+        tabIndex={selectedProjectId ? -1 : undefined}
+        onKeyDown={(event) => {
+          if (!selectedProjectId || !isInteractive) return;
+          if (event.key === "Escape") {
+            event.preventDefault();
+            closePanel();
+            return;
+          }
+          if (event.key !== "Tab") return;
+          const controls = cardRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+          if (!controls?.length) return;
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }}
+        className={`fixed z-50 w-[min(760px,calc(100vw-2rem))] overflow-hidden border backdrop-blur-xl ${
           isInteractive ? "pointer-events-auto" : "pointer-events-none"
         }`}
         style={cardStyle}
@@ -348,78 +449,71 @@ export default function ProjectUI() {
             }}
           />
         </div>
-
-        <div className="relative p-6" style={{ opacity: panelFaceOpacity }}>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs uppercase tracking-[0.3em] text-white/60">
-                Orb Portfolio
+        {isPanelVisible ? (
+          <header className="relative z-20 flex items-start justify-between gap-4 px-5 pt-5 sm:px-7 sm:pt-7" style={{ opacity: panelFaceOpacity }}>
+            <div className="min-w-0">
+              <p className="text-xs uppercase tracking-[0.24em] text-white/55">
+                {displayProject?.detail?.category ?? "Project"}
               </p>
-              {displayProject ? (
-                <h2 className="mt-2 text-2xl font-semibold text-white">
-                  {displayProject.title}
-                </h2>
-              ) : null}
+              {displayProject ? <h2 id="project-preview-title" className="mt-2 text-2xl font-semibold text-white sm:text-3xl">{displayProject.title}</h2> : null}
             </div>
-            {isInteractive && selectedProjectId ? (
-              <button
-                type="button"
-                onClick={closePanel}
-                aria-label="Close project panel"
-                className="rounded-full border border-white/20 px-3 py-1 text-xs uppercase tracking-wider text-white/70 transition hover:border-white/40 hover:text-white"
+            <button
+              type="button"
+              {...getSoundHoverHandlers(playCue)}
+              onClick={closePanel}
+              aria-label="Close project panel"
+              className="min-h-11 min-w-11 shrink-0 rounded-full border border-white/20 bg-[#101721]/90 px-3 text-xs uppercase tracking-wider text-white/70 transition hover:border-white/40 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
+            >
+              Close
+            </button>
+          </header>
+        ) : null}
+
+        <div
+          className={`relative grid max-h-[min(76dvh,42rem)] gap-6 overflow-y-auto p-5 sm:p-7 md:grid-cols-2 md:items-center ${isPanelVisible ? "pt-3 sm:pt-4" : ""}`}
+          style={{
+            opacity: panelFaceOpacity,
+            maxHeight: isPanelVisible ? "none" : undefined,
+            flex: isPanelVisible ? "1 1 auto" : undefined,
+            minHeight: isPanelVisible ? 0 : undefined,
+          }}
+        >
+          <div className="min-w-0">
+            {displayProject ? <p className="mt-4 text-sm leading-6 text-white/75">{displayProject.detail?.overview ?? displayProject.description}</p> : null}
+            {displayProject?.detail && selectedProjectId ? (
+              <SoundLink
+                href={`/projects/${displayProject.id}`}
+                onNavigate={handleViewProject}
+                className="mt-5 inline-flex min-h-11 items-center rounded-full border border-white/35 bg-white/[0.08] px-4 text-xs font-medium uppercase tracking-[0.16em] text-white transition hover:border-white/60 hover:bg-white/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
               >
-                Close
-              </button>
+                View project <span className="ml-2" aria-hidden="true">→</span>
+              </SoundLink>
+            ) : null}
+            {displayProject && displayProject.links.length > 0 ? (
+              <div className="mt-4 flex flex-wrap gap-3">
+                {displayProject.links.map((link) => (
+                  <SoundLink key={link.label} href={link.href} target="_blank" className="inline-flex min-h-11 items-center rounded-full border border-white/20 px-4 text-xs uppercase tracking-widest text-white/75 transition hover:border-white/50 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200">
+                    {link.label === "Live" ? "Play / Visit" : link.label}
+                  </SoundLink>
+                ))}
+              </div>
             ) : null}
           </div>
-          {displayProject ? (
-            <p className="mt-4 text-sm leading-6 text-white/70">
-              {displayProject.description}
-            </p>
-          ) : null}
-          {displayProject ? (
+          {displayProject?.thumbnail ? (
             <div
-              className="mt-5 overflow-hidden rounded-xl border"
-              style={{
-                borderColor: `rgba(${accentCss},0.25)`,
-                backgroundColor: `rgba(${accentCss},0.05)`,
-                boxShadow: `0 12px 40px rgba(${accentCss},0.12)`,
-              }}
+              className="min-w-0 overflow-hidden rounded-xl border"
+              style={{ borderColor: `rgba(${accentCss},0.25)`, backgroundColor: `rgba(${accentCss},0.05)`, boxShadow: `0 12px 40px rgba(${accentCss},0.12)` }}
             >
-              {displayProject.thumbnail ? (
-                <div className="relative aspect-[4/3]">
-                  <Image
-                    src={displayProject.thumbnail}
-                    alt={`${displayProject.title} thumbnail`}
-                    fill
-                    className="object-cover"
-                    sizes="360px"
-                    priority={false}
-                  />
-                </div>
-              ) : (
-                <div
-                  className="aspect-[4/3]"
-                  style={{
-                    background: `radial-gradient(circle at 22% 28%, rgba(${accentCss},0.35), rgba(${accentCss},0.12) 42%, rgba(${accentCss},0.05) 70%), linear-gradient(135deg, rgba(${accentCss},0.18), rgba(255,255,255,0.04))`,
-                  }}
+              <div className="relative aspect-[4/3] md:aspect-[5/4]">
+                <Image
+                  src={displayProject.thumbnail}
+                  alt={`${displayProject.title} thumbnail`}
+                  fill
+                  className="object-contain"
+                  sizes="(max-width: 767px) 86vw, 360px"
+                  priority={false}
                 />
-              )}
-            </div>
-          ) : null}
-          {displayProject ? (
-            <div className="mt-6 flex flex-wrap gap-3">
-              {displayProject.links.map((link) => (
-                <a
-                  key={link.label}
-                  href={link.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-full border border-white/25 px-4 py-2 text-xs uppercase tracking-widest text-white transition hover:border-white/60 hover:text-white"
-                >
-                  {link.label}
-                </a>
-              ))}
+              </div>
             </div>
           ) : null}
         </div>
