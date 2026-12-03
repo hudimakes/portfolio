@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { projects } from "@/data/projects";
@@ -11,6 +12,7 @@ import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 type TagItem = {
   id: string;
   title: string;
+  latitude: number;
   depth: number;
   nodeX: number;
   nodeY: number;
@@ -30,10 +32,7 @@ const layoutSettings = {
   orbitPaddingMobile: 56,
   safeMargin: 16,
   lineInset: 2,
-  tagRevealDelayDesktopVh: 0,
-  tagRevealDelayMobileVh: 0.05,
-  tagRevealFadeDesktopVh: 0.8,
-  tagRevealFadeMobileVh: 0.9,
+  tagGap: 8,
 };
 
 function clamp(value: number, min: number, max: number) {
@@ -94,6 +93,8 @@ export default function OrbTags() {
   const hoverProject = useOrbStore((state) => state.hoverProject);
   const selectProject = useOrbStore((state) => state.selectProject);
   const setTagMorph = useOrbStore((state) => state.setTagMorph);
+  const homeReturnFocusId = useOrbStore((state) => state.homeReturnFocusId);
+  const setHomeReturnFocusId = useOrbStore((state) => state.setHomeReturnFocusId);
   const prefersReducedMotion = usePrefersReducedMotion();
   const [tagRevealProgress, setTagRevealProgress] = useState(0);
 
@@ -133,7 +134,7 @@ export default function OrbTags() {
     const minY = safeMargin + halfTagHeight;
     const maxY = Math.max(minY, height - safeMargin - halfTagHeight);
 
-    return projects.flatMap((project) => {
+    const tags = projects.flatMap((project) => {
       const projection = nodeProjections[project.id];
       if (!projection) {
         return [];
@@ -162,6 +163,7 @@ export default function OrbTags() {
       return {
         id: project.id,
         title: project.title,
+        latitude: project.lat,
         depth,
         nodeX: projection.x,
         nodeY: projection.y,
@@ -170,6 +172,20 @@ export default function OrbTags() {
         color,
       };
     });
+
+    if (tags.length < 2) return tags;
+
+    // Keep vertical order stable as the projected positions cross during a turn.
+    const byHeight = [...tags].sort((first, second) => second.latitude - first.latitude);
+    const spacing = Math.min(tagHeight + layoutSettings.tagGap, (maxY - minY) / (tags.length - 1));
+    let nextY = minY;
+    byHeight.forEach((tag, index) => {
+      const lastAvailableY = maxY - (byHeight.length - index - 1) * spacing;
+      tag.tagY = clamp(tag.tagY, nextY, lastAvailableY);
+      nextY = tag.tagY + spacing;
+    });
+
+    return tags;
   }, [
     height,
     isMobile,
@@ -194,6 +210,16 @@ export default function OrbTags() {
   const buttonPointerClass = isClickable ? "pointer-events-auto" : "pointer-events-none";
 
   useEffect(() => {
+    if (!homeReturnFocusId || !isClickable) return;
+    const trigger = document.querySelector<HTMLButtonElement>(
+      `[data-project-trigger-id="${homeReturnFocusId}"]`
+    );
+    if (!trigger) return;
+    trigger.focus({ preventScroll: true });
+    setHomeReturnFocusId(null);
+  }, [homeReturnFocusId, isClickable, setHomeReturnFocusId]);
+
+  useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
 
     if (prefersReducedMotion) {
@@ -211,46 +237,34 @@ export default function OrbTags() {
         }
       }
 
-      return Math.round(window.innerHeight * 0.8);
+      const hasFixedHero = window.matchMedia("(min-width: 64rem) and (orientation: landscape)").matches;
+      return Math.round(window.innerHeight * (hasFixedHero ? 0.56 : 0.72));
     };
 
-    const getDelayPx = () => {
-      const isMobileViewport = window.innerWidth < 768;
-      const ratio = isMobileViewport
-        ? layoutSettings.tagRevealDelayMobileVh
-        : layoutSettings.tagRevealDelayDesktopVh;
-      return Math.round(window.innerHeight * ratio);
-    };
+    const syncReveal = (trigger: ScrollTrigger) => {
+      const heroEnd = getHeroEndDistance();
+      const startScroll = trigger.start + heroEnd * 0.5;
+      const endScroll = trigger.start + heroEnd;
+      const progress = clamp(
+        (trigger.scroll() - startScroll) / Math.max(1, endScroll - startScroll),
+        0,
+        1
+      );
 
-    const getFadePx = () => {
-      const isMobileViewport = window.innerWidth < 768;
-      const ratio = isMobileViewport
-        ? layoutSettings.tagRevealFadeMobileVh
-        : layoutSettings.tagRevealFadeDesktopVh;
-      return Math.round(window.innerHeight * ratio);
+      setTagRevealProgress((previous) =>
+        Math.abs(previous - progress) < 0.001 ? previous : progress
+      );
     };
 
     const scrollTrigger = ScrollTrigger.create({
       trigger: triggerElement,
       start: "top top",
       end: "bottom bottom",
-      onUpdate: (self) => {
-        const heroEnd = getHeroEndDistance();
-        const startScroll = self.start + heroEnd + getDelayPx();
-        const endScroll = startScroll + getFadePx();
-        const progress = clamp(
-          (self.scroll() - startScroll) / Math.max(1, endScroll - startScroll),
-          0,
-          1
-        );
-
-        setTagRevealProgress((previous) =>
-          Math.abs(previous - progress) < 0.001 ? previous : progress
-        );
-      },
+      onUpdate: syncReveal,
+      onRefresh: syncReveal,
     });
 
-    scrollTrigger.update();
+    syncReveal(scrollTrigger);
 
     return () => {
       scrollTrigger.kill();
@@ -298,7 +312,16 @@ export default function OrbTags() {
   }, [hoveredProjectId, items, selectedProjectId, tagHeight, tagWidth]);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-30" style={{ opacity: wrapperOpacity }}>
+    <div
+      data-orb-tags
+      inert={!isClickable}
+      className="pointer-events-none fixed inset-0 z-30"
+      style={{
+        opacity: wrapperOpacity,
+        transition: "opacity 240ms ease-out",
+        "--orb-return-opacity": wrapperOpacity,
+      } as CSSProperties}
+    >
       <svg
         className="pointer-events-none absolute inset-0"
         viewBox={width && height ? `0 0 ${width} ${height}` : undefined}
@@ -377,6 +400,7 @@ export default function OrbTags() {
         return (
           <button
             key={item.id}
+            data-project-trigger-id={item.id}
             type="button"
             className={`group absolute flex items-center justify-between gap-3 rounded-full border px-4 py-3 text-left text-[11px] uppercase tracking-[0.32em] ${tagBlurClass} transition duration-200 ${buttonPointerClass} ${
               isActive || isHovered ? "text-white" : "text-[rgba(255,255,255,0.85)] hover:text-white"

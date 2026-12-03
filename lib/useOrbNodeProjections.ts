@@ -41,6 +41,7 @@ export function useOrbNodeProjections({
   const lastSizeRef = useRef({ width: 0, height: 0 });
   const worldPosition = useMemo(() => new Vector3(), []);
   const projected = useMemo(() => new Vector3(), []);
+  const centerProjected = useMemo(() => new Vector3(), []);
   const cameraDir = useMemo(() => new Vector3(), []);
 
   useFrame(() => {
@@ -66,6 +67,12 @@ export function useOrbNodeProjections({
       { x: number; y: number; depth: number; isBehind: boolean }
     > = {};
 
+    centerProjected.set(0, 0, 0).project(camera);
+    const orbCenterProjection = {
+      x: (centerProjected.x * 0.5 + 0.5) * nextWidth,
+      y: (-centerProjected.y * 0.5 + 0.5) * nextHeight,
+    };
+
     for (const project of projects) {
       const localPosition = localPositions.get(project.id);
       if (!localPosition) continue;
@@ -87,6 +94,6 @@ export function useOrbNodeProjections({
       };
     }
 
-    setNodeProjections(nextProjections);
+    setNodeProjections(nextProjections, orbCenterProjection);
   });
 }

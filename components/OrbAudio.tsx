@@ -1,21 +1,46 @@
 "use client";
 
 import { createContext, useCallback, useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { FocusEvent, PointerEvent, ReactNode } from "react";
 import { createOrbAudio } from "@/lib/orbAudio";
 import { useOrbStore } from "@/lib/useOrbStore";
 
-export const OrbMovementSoundContext = createContext<
-  ((radiansPerSecond: number) => void) | undefined
->(undefined);
+type SoundCue = "hover" | "confirm" | "close";
+type PlayCue = (cue: SoundCue) => void;
+
+export const OrbSoundContext = createContext<{
+  playCue: PlayCue;
+  updateRotationSpeed: (radiansPerSecond: number) => void;
+} | undefined>(undefined);
+
+export function getSoundHoverHandlers(playCue: PlayCue | undefined) {
+  return {
+    onPointerEnter(event: PointerEvent<HTMLElement>) {
+      if (event.pointerType !== "touch") playCue?.("hover");
+    },
+    onFocus(event: FocusEvent<HTMLElement>) {
+      if (event.currentTarget.matches(":focus-visible")) playCue?.("hover");
+    },
+  };
+}
 
 export default function OrbAudio({ children }: { children: ReactNode }) {
+  const selectedProjectId = useOrbStore((state) => state.selectedProjectId);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [soundUnavailable, setSoundUnavailable] = useState(false);
   const audioRef = useRef<ReturnType<typeof createOrbAudio> | null>(null);
 
   const updateRotationSpeed = useCallback((radiansPerSecond: number) => {
     if (!document.hidden) audioRef.current?.setRotationSpeed(radiansPerSecond);
+  }, []);
+
+  const playCue = useCallback<PlayCue>((cue) => {
+    const audio = audioRef.current;
+    if (!audio || document.hidden) return;
+
+    if (cue === "hover") audio.playHover();
+    else if (cue === "confirm") audio.playConfirm();
+    else audio.playClose();
   }, []);
 
   useEffect(() => {
@@ -27,17 +52,13 @@ export default function OrbAudio({ children }: { children: ReactNode }) {
         !state.selectedProjectId &&
         state.hoveredProjectId &&
         state.hoveredProjectId !== previous.hoveredProjectId;
-      if ((!selectionChanged && !newHover) || document.hidden) return;
-
-      const audio = audioRef.current;
       if (selectionChanged) {
-        if (state.selectedProjectId) audio?.playConfirm();
-        else audio?.playClose();
-      } else {
-        audio?.playHover();
+        playCue(state.selectedProjectId ? "confirm" : "close");
+      } else if (newHover) {
+        playCue("hover");
       }
     });
-  }, [soundEnabled]);
+  }, [playCue, soundEnabled]);
 
   useEffect(() => {
     const syncVisibility = () => {
@@ -74,6 +95,7 @@ export default function OrbAudio({ children }: { children: ReactNode }) {
       await audio.context.resume();
       if (audioRef.current === audio) {
         setSoundEnabled(true);
+        playCue("confirm");
         void audio.startMusic();
       }
     } catch {
@@ -85,14 +107,25 @@ export default function OrbAudio({ children }: { children: ReactNode }) {
   }
 
   return (
-    <OrbMovementSoundContext.Provider value={soundEnabled ? updateRotationSpeed : undefined}>
+    <OrbSoundContext.Provider value={soundEnabled ? { playCue, updateRotationSpeed } : undefined}>
       {children}
       <button
         type="button"
+        inert={Boolean(selectedProjectId)}
         aria-label="Sound"
         aria-pressed={soundEnabled}
+        onPointerEnter={(event) => {
+          if (soundEnabled && event.pointerType !== "touch") playCue("hover");
+        }}
+        onFocus={(event) => {
+          if (soundEnabled && event.currentTarget.matches(":focus-visible")) playCue("hover");
+        }}
         onClick={toggleSound}
-        className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-[60] inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 bg-[#05080f]/80 px-4 text-xs uppercase tracking-[0.18em] text-white/75 transition-colors hover:border-white/45 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-200"
+        className={`fixed z-[60] inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 bg-[#05080f]/90 px-4 text-xs uppercase tracking-[0.18em] text-white/75 transition-colors hover:border-white/45 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-200 ${
+          selectedProjectId
+            ? "right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))]"
+            : "bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))]"
+        }`}
       >
         <span
           aria-hidden="true"
@@ -107,6 +140,6 @@ export default function OrbAudio({ children }: { children: ReactNode }) {
           Sound could not start.
         </p>
       )}
-    </OrbMovementSoundContext.Provider>
+    </OrbSoundContext.Provider>
   );
 }

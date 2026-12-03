@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useIsMobile } from "@/lib/useIsMobile";
-import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
+import SoundLink from "@/components/SoundLink";
+import { useOrbStore } from "@/lib/useOrbStore";
 
 type HeroOverlayProps = {
   projectCount: number;
@@ -12,8 +12,7 @@ type HeroOverlayProps = {
   fadeEndSectionId?: string;
 };
 
-const FADE_BREAKPOINT = 1536;
-const FALLBACK_FADE_RATIO = 0.8;
+const FALLBACK_FADE_RATIO = 0.56;
 
 export default function HeroOverlay({
   projectCount,
@@ -21,8 +20,13 @@ export default function HeroOverlay({
   fadeEndSectionId,
 }: HeroOverlayProps) {
   const heroRef = useRef<HTMLDivElement | null>(null);
-  const shouldFade = useIsMobile(FADE_BREAKPOINT);
-  const prefersReducedMotion = usePrefersReducedMotion();
+
+  useLayoutEffect(() => {
+    const { homeScrollY } = useOrbStore.getState();
+    if (homeScrollY !== null) {
+      window.scrollTo({ top: homeScrollY, behavior: "instant" });
+    }
+  }, []);
 
   useEffect(() => {
     const hero = heroRef.current;
@@ -31,13 +35,6 @@ export default function HeroOverlay({
     }
 
     gsap.registerPlugin(ScrollTrigger);
-
-    hero.style.opacity = "1";
-    hero.style.willChange = "opacity";
-
-    if (!shouldFade || prefersReducedMotion) {
-      return;
-    }
 
     const getEndDistance = () => {
       if (fadeEndSectionId) {
@@ -56,8 +53,9 @@ export default function HeroOverlay({
       ? document.querySelector(scrollRootSelector)
       : null;
 
-    const ctx = gsap.context(() => {
-      gsap.to(hero, {
+    const media = gsap.matchMedia(hero);
+    media.add("(min-width: 64rem) and (max-width: 95.999rem) and (orientation: landscape) and (prefers-reduced-motion: no-preference)", () => {
+      gsap.to(hero.querySelectorAll("[data-hero-copy]"), {
         opacity: 0,
         ease: "none",
         scrollTrigger: {
@@ -67,52 +65,35 @@ export default function HeroOverlay({
           scrub: true,
         },
       });
-    }, hero);
+    });
 
-    return () => {
-      ctx.revert();
-    };
-  }, [
-    fadeEndSectionId,
-    prefersReducedMotion,
-    scrollRootSelector,
-    shouldFade,
-  ]);
+    return () => { media.revert(); };
+  }, [fadeEndSectionId, scrollRootSelector]);
 
   return (
-    <div ref={heroRef} className="pointer-events-none fixed inset-0 z-20">
-      <div className="mr-auto flex h-full w-full max-w-6xl flex-col px-6 pb-16 pt-10 md:pl-12 md:pt-14">
-        <header className="flex items-center justify-between text-xs uppercase tracking-[0.4em] text-white/50">
-          <span>Hudimakes</span>
-          <span>Orb Portfolio</span>
-        </header>
-
-        <div className="mt-10 grid items-start gap-10 md:grid-cols-[1.2fr_0.8fr]">
-          <div className="max-w-xl">
-            <p className="text-xs uppercase tracking-[0.35em] text-white/60">
-              Selected Work
-            </p>
-            <h1 className="mt-5 text-4xl font-semibold leading-tight sm:text-5xl">
-              Navigate projects across a living sphere.
+    <div ref={heroRef} className="pointer-events-none relative z-20 lg:landscape:fixed lg:landscape:inset-0">
+      <div className="mx-auto flex min-h-[72svh] w-full max-w-[100rem] flex-col px-6 pb-6 pt-[clamp(2.75rem,7svh,4rem)] lg:landscape:h-full lg:landscape:min-h-0 lg:landscape:px-[clamp(3rem,8vw,13rem)] lg:landscape:pb-16 lg:landscape:pt-[clamp(7rem,24svh,22rem)]">
+        <div className="max-w-sm xl:max-w-xl 2xl:landscape:absolute 2xl:landscape:left-1/4 2xl:landscape:top-1/4 2xl:landscape:w-max 2xl:landscape:-translate-x-1/2 2xl:landscape:-translate-y-1/2 2xl:landscape:text-center">
+          <div data-hero-copy>
+            <h1 className="text-4xl font-semibold leading-tight sm:text-5xl 2xl:text-6xl">
+              Ian Hudicourt
             </h1>
-            <p className="mt-5 text-base leading-7 text-white/70">
-              Scroll to rotate the orb, drag to spin it, and click a tag to open
-              its dossier. Each marker represents a handcrafted digital
-              experience.
+            <p className="mt-3 max-w-xs text-base leading-6 text-white/75 md:mt-4 md:leading-7 2xl:landscape:mx-auto 2xl:landscape:max-w-sm">
+              I&apos;m a software engineer who builds full-stack web apps.
             </p>
-            <div className="mt-8 flex flex-wrap gap-4 text-xs uppercase tracking-[0.35em] text-white/50">
-              <span>Scroll</span>
-              <span>Drag</span>
-              <span>Tags</span>
-            </div>
           </div>
-
-          <div className="hidden h-[320px] md:block" />
+          <SoundLink
+            href="/about"
+            onNavigate={() => useOrbStore.getState().setHomeScrollY(window.scrollY)}
+            className="pointer-events-auto mt-4 inline-flex min-h-11 items-center gap-3 rounded-full border border-cyan-100/40 bg-[#05080f]/80 px-4 text-sm font-medium text-cyan-100 transition-colors hover:border-cyan-100 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-200 md:mt-5"
+          >
+            About me <span aria-hidden="true">→</span>
+          </SoundLink>
         </div>
 
-        <div className="mt-auto flex items-center justify-between text-xs uppercase tracking-[0.35em] text-white/50">
+        <div data-hero-copy className="mt-auto flex w-full max-w-5xl items-center justify-center pt-8 text-xs uppercase tracking-[0.35em] text-white/50 lg:landscape:justify-between lg:landscape:pt-0">
           <span>Scroll to explore</span>
-          <span>{projectCount} projects</span>
+          <span className="hidden lg:landscape:inline">{projectCount} projects</span>
         </div>
       </div>
     </div>

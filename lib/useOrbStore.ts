@@ -12,6 +12,11 @@ export type OrbCanvasSize = {
   height: number;
 };
 
+export type OrbScreenPoint = {
+  x: number;
+  y: number;
+};
+
 export type OrbTagRect = {
   left: number;
   top: number;
@@ -34,15 +39,25 @@ type OrbState = {
   revealProgress: number;
   tagMorph: OrbTagMorph | null;
   nodeProjections: Record<string, OrbNodeProjection>;
+  orbCenterProjection: OrbScreenPoint | null;
   canvasSize: OrbCanvasSize | null;
+  isAboutClosing: boolean;
+  homeScrollY: number | null;
+  homeReturnFocusId: string | null;
   selectProject: (id: string | null) => void;
   hoverProject: (id: string | null) => void;
   setFocused: (focused: boolean) => void;
   setFocusStrength: (strength: number) => void;
   setRevealProgress: (progress: number) => void;
   setTagMorph: (morph: OrbTagMorph | null) => void;
-  setNodeProjections: (projections: Record<string, OrbNodeProjection>) => void;
+  setNodeProjections: (
+    projections: Record<string, OrbNodeProjection>,
+    orbCenterProjection: OrbScreenPoint
+  ) => void;
   setCanvasSize: (size: OrbCanvasSize) => void;
+  setAboutClosing: (closing: boolean) => void;
+  setHomeScrollY: (scrollY: number) => void;
+  setHomeReturnFocusId: (projectId: string | null) => void;
 };
 
 export const useOrbStore = create<OrbState>((set) => ({
@@ -54,7 +69,11 @@ export const useOrbStore = create<OrbState>((set) => ({
   revealProgress: 0,
   tagMorph: null,
   nodeProjections: {},
+  orbCenterProjection: null,
   canvasSize: null,
+  isAboutClosing: false,
+  homeScrollY: null,
+  homeReturnFocusId: null,
   selectProject: (id) =>
     set((state) => ({
       selectedProjectId: id,
@@ -65,6 +84,10 @@ export const useOrbStore = create<OrbState>((set) => ({
   setFocusStrength: (focusStrength) => set({ focusStrength }),
   setRevealProgress: (revealProgress) => set({ revealProgress }),
   setTagMorph: (tagMorph) => set({ tagMorph }),
-  setNodeProjections: (nodeProjections) => set({ nodeProjections }),
+  setNodeProjections: (nodeProjections, orbCenterProjection) =>
+    set({ nodeProjections, orbCenterProjection }),
   setCanvasSize: (canvasSize) => set({ canvasSize }),
+  setAboutClosing: (isAboutClosing) => set({ isAboutClosing }),
+  setHomeScrollY: (homeScrollY) => set({ homeScrollY }),
+  setHomeReturnFocusId: (homeReturnFocusId) => set({ homeReturnFocusId }),
 }));

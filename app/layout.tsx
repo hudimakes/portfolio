@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import OrbAudio from "@/components/OrbAudio";
+import OrbScene from "@/components/OrbScene";
+import ProjectUI from "@/components/ProjectUI";
+import ProjectDetailScene from "@/components/ProjectDetailScene";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -28,7 +32,12 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        {children}
+        <OrbAudio>
+          <OrbScene />
+          {children}
+          <ProjectUI />
+          <ProjectDetailScene />
+        </OrbAudio>
       </body>
     </html>
   );

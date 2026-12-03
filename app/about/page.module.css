@@ -1,0 +1,33 @@
+.panel {
+  border: 1px solid rgb(157 234 255 / 32%);
+  border-radius: 1.5rem;
+  background: linear-gradient(145deg, rgb(17 36 48 / 96%), rgb(6 11 21 / 94%) 70%);
+  box-shadow: inset 0 1px rgb(204 244 255 / 10%),
+    0 0 3.5rem rgb(75 189 224 / 12%), 0 1.5rem 4rem rgb(0 0 0 / 40%);
+  backdrop-filter: blur(16px);
+}
+
+.panel[data-closing] {
+  opacity: 0;
+  transform: translateY(64px) scale(0.985);
+  transition:
+    opacity 700ms cubic-bezier(0.455, 0.03, 0.515, 0.955),
+    transform 700ms cubic-bezier(0.455, 0.03, 0.515, 0.955);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-about-turn]) ~ main .panel:not([data-closing]):not(:focus-within) {
+    animation: reveal-panel 1150ms cubic-bezier(0.455, 0.03, 0.515, 0.955) both;
+  }
+}
+
+@keyframes reveal-panel {
+  from {
+    opacity: 0;
+    transform: translateY(64px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

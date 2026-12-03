@@ -1,0 +1,27 @@
+.projectArticle {
+  scrollbar-color: rgb(148 163 184 / 35%) transparent;
+  scrollbar-width: thin;
+}
+
+.projectArticle::-webkit-scrollbar {
+  width: 8px;
+}
+
+.projectArticle::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.projectArticle::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background: rgb(125 211 252 / 32%);
+  background-clip: padding-box;
+}
+
+.projectArticle::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(125 211 252 / 52%);
+}
+
+.projectFrame {
+  transform-origin: center;
+}
